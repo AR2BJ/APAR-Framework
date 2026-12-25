@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.env
+.venv/
+data/repos/
+data/cache/
+*.log
+.DS_Store
+data/scenarios/test/sample-types.ts
+package-lock.json

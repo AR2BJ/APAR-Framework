@@ -1,0 +1,110 @@
+import { PatchGuard } from "../src/components/PatchGuard";
+
+describe("PatchGuard", () => {
+  const guard = new PatchGuard();
+
+  it("should reject patch with @ts-ignore or @ts-expect-error", () => {
+    const ignorePatch = `+ // @ts-ignore\n+ const x: number = "hello";`;
+    const expectErrorPatch = `+ // @ts-expect-error\n+ const x: number = "hello";`;
+
+    expect(guard.checkPatch(ignorePatch).isValid).toBe(false);
+    expect(guard.checkPatch(expectErrorPatch).isValid).toBe(false);
+    expect(guard.checkPatch(ignorePatch).violations).toContain(
+      "پچ شامل @ts-ignore یا @ts-expect-error است (دور زدن کامپایلر).",
+    );
+  });
+
+  it("should reject patch with as any", () => {
+    const patch = `+ const user = data as any;`;
+    const result = guard.checkPatch(patch);
+    expect(result.isValid).toBe(false);
+    expect(result.violations).toContain(
+      'پچ شامل استفاده از "as any" است (دور زدن تایپ).',
+    );
+  });
+
+  it("should reject patch with too many net deletions (for large patches)", () => {
+    const patch = [
+      "--- a/src/service.ts",
+      "+++ b/src/service.ts",
+      "@@ -1,8 +1,2 @@",
+      "- line1",
+      "- line2",
+      "- line3",
+      "- line4",
+      "- line5",
+      "- line6",
+      "- line7",
+      "+ newLine",
+    ].join("\n");
+
+    const result = guard.checkPatch(patch);
+    expect(result.isValid).toBe(false);
+    expect(result.violations.some((v) => v.includes("حذف"))).toBe(true);
+  });
+
+  it("should allow high deletion ratio when totalChanges is below minChangesForDeletionCheck", () => {
+    const smallGuard = new PatchGuard({ minChangesForDeletionCheck: 6 });
+    const patch = ["- a", "- b", "- c", "+ d"].join("\n");
+
+    const result = smallGuard.checkPatch(patch);
+    expect(result.isValid).toBe(true);
+    expect(result.violations).toHaveLength(0);
+  });
+
+  it("should respect custom maxDeletionRatio", () => {
+    const strictGuard = new PatchGuard({
+      minChangesForDeletionCheck: 4,
+      maxDeletionRatio: 0.25,
+    });
+    const patch = ["- a", "- b", "+ c", "+ d"].join("\n"); // netDeletions=0 -> valid
+
+    expect(strictGuard.checkPatch(patch).isValid).toBe(true);
+  });
+
+  it("should accept a clean small patch (rename)", () => {
+    const patch = [
+      "diff --git a/src/api.ts b/src/api.ts",
+      "--- a/src/api.ts",
+      "+++ b/src/api.ts",
+      "@@ -1,2 +1,2 @@",
+      "- return user.user_name;",
+      "+ return user.username;",
+    ].join("\n");
+
+    const result = guard.checkPatch(patch);
+    expect(result.isValid).toBe(true);
+    expect(result.violations).toHaveLength(0);
+  });
+
+  it("should reject patch modifying test files via +++ or diff --git headers", () => {
+    const patchFromHeader = `--- a/src/foo.test.ts\n+++ b/src/foo.test.ts\n- old test\n+ new test`;
+    const patchFromGitHeader = `diff --git a/src/bar.spec.ts b/src/bar.spec.ts\n- a\n+ b`;
+
+    expect(guard.checkPatch(patchFromHeader).isValid).toBe(false);
+    expect(guard.checkPatch(patchFromHeader).violations).toContain(
+      "پچ شامل تغییر در فایل‌های تست است.",
+    );
+    expect(guard.checkPatch(patchFromGitHeader).isValid).toBe(false);
+  });
+
+  it("should not flag non-test files even if a test file name appears in comments", () => {
+    const patch = [
+      "--- a/src/api.ts",
+      "+++ b/src/api.ts",
+      "+ // see src/foo.test.ts for usage",
+      "- return user.user_name;",
+      "+ return user.username;",
+    ].join("\n");
+
+    const result = guard.checkPatch(patch);
+    expect(result.isValid).toBe(true);
+  });
+
+  it("should honor custom testFilesPattern passed to checkPatch", () => {
+    const patch = `--- a/src/e2e/login.e2e.ts\n+++ b/src/e2e/login.e2e.ts\n- a\n+ b`;
+    const result = guard.checkPatch(patch, /\.e2e\.ts$/);
+
+    expect(result.isValid).toBe(false);
+  });
+});
