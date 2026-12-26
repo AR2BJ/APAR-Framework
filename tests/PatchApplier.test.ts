@@ -5,10 +5,30 @@ import * as path from "path";
 import { PatchApplier } from "../src/components/PatchApplier";
 import { execFileSync } from "child_process";
 
+jest.mock("fs", () => {
+  const actual = jest.requireActual<typeof import("fs")>("fs");
+  return {
+    ...actual,
+    renameSync: jest.fn((...args: Parameters<typeof actual.renameSync>) =>
+      actual.renameSync(...args),
+    ),
+  };
+});
+
+const mockedRenameSync = fs.renameSync as jest.MockedFunction<
+  typeof fs.renameSync
+>;
+const actualFs = jest.requireActual<typeof import("fs")>("fs");
+
 describe("PatchApplier", () => {
   let tempRepo: string;
 
   beforeEach(() => {
+    mockedRenameSync.mockReset();
+    mockedRenameSync.mockImplementation((...args) =>
+      actualFs.renameSync(...args),
+    );
+
     tempRepo = fs.mkdtempSync(path.join(os.tmpdir(), "patch-applier-test-"));
     fs.mkdirSync(path.join(tempRepo, "src"), { recursive: true });
     fs.writeFileSync(
@@ -19,7 +39,6 @@ describe("PatchApplier", () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
     fs.rmSync(tempRepo, { recursive: true, force: true });
   });
 
@@ -128,11 +147,10 @@ describe("PatchApplier", () => {
       path.join(tempRepo, "src/api.ts"),
       "utf8",
     );
-    const renameSpy = jest
-      .spyOn(fs, "renameSync")
-      .mockImplementationOnce(() => {
-        throw new Error("simulated rename failure");
-      });
+
+    mockedRenameSync.mockImplementationOnce(() => {
+      throw new Error("simulated rename failure");
+    });
 
     const applier = new PatchApplier(tempRepo);
     const result = applier.applyEdits([
@@ -144,7 +162,7 @@ describe("PatchApplier", () => {
       { file: "src/second.ts", search: "v = 1", replace: "v = 2" },
     ]);
 
-    expect(renameSpy).toHaveBeenCalled();
+    expect(mockedRenameSync).toHaveBeenCalled();
     expect(result.applied).toBe(false);
     expect(result.errors[0]).toContain("rollback");
     expect(fs.readFileSync(path.join(tempRepo, "src/api.ts"), "utf8")).toBe(

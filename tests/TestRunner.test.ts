@@ -1,24 +1,29 @@
-import * as childProcess from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
 import { TestRunner } from "../src/components/TestRunner";
+import { execSync } from "child_process";
+
+jest.mock("child_process", () => ({
+  execSync: jest.fn(),
+}));
+
+const mockedExecSync = execSync as jest.MockedFunction<typeof execSync>;
 
 describe("TestRunner", () => {
   let tempRepo: string;
 
   beforeEach(() => {
+    jest.resetAllMocks();
     tempRepo = fs.mkdtempSync(path.join(os.tmpdir(), "test-runner-test-"));
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
     fs.rmSync(tempRepo, { recursive: true, force: true });
   });
 
   it("should skip when package.json does not exist", () => {
-    const execSpy = jest.spyOn(childProcess, "execSync");
     const runner = new TestRunner(tempRepo);
 
     const result = runner.run();
@@ -32,7 +37,7 @@ describe("TestRunner", () => {
       skipped: true,
       skipReason: "No valid test script found in package.json.",
     });
-    expect(execSpy).not.toHaveBeenCalled();
+    expect(mockedExecSync).not.toHaveBeenCalled();
   });
 
   it("should skip when package.json has default npm init test script", () => {
@@ -47,13 +52,12 @@ describe("TestRunner", () => {
       "utf8",
     );
 
-    const execSpy = jest.spyOn(childProcess, "execSync");
     const runner = new TestRunner(tempRepo);
     const result = runner.run();
 
     expect(result.skipped).toBe(true);
     expect(result.success).toBe(true);
-    expect(execSpy).not.toHaveBeenCalled();
+    expect(mockedExecSync).not.toHaveBeenCalled();
   });
 
   it("should skip when package.json is invalid JSON or test script is empty", () => {
@@ -82,9 +86,9 @@ describe("TestRunner", () => {
       "utf8",
     );
 
-    const execSpy = jest
-      .spyOn(childProcess, "execSync")
-      .mockReturnValue(Buffer.from("PASS src/api.test.ts\n", "utf8"));
+    mockedExecSync.mockReturnValue(
+      Buffer.from("PASS src/api.test.ts\n", "utf8"),
+    );
 
     const runner = new TestRunner(tempRepo, {
       timeoutMs: 30_000,
@@ -92,7 +96,7 @@ describe("TestRunner", () => {
     });
     const result = runner.run();
 
-    expect(execSpy).toHaveBeenCalledWith(
+    expect(mockedExecSync).toHaveBeenCalledWith(
       "npm test",
       expect.objectContaining({
         cwd: path.resolve(tempRepo),
@@ -109,14 +113,12 @@ describe("TestRunner", () => {
   });
 
   it("should run custom command even when package.json is missing", () => {
-    const execSpy = jest
-      .spyOn(childProcess, "execSync")
-      .mockReturnValue(Buffer.from("ok", "utf8"));
+    mockedExecSync.mockReturnValue(Buffer.from("ok", "utf8"));
 
     const runner = new TestRunner(tempRepo, { command: "  npx vitest run  " });
     const result = runner.run();
 
-    expect(execSpy).toHaveBeenCalledWith(
+    expect(mockedExecSync).toHaveBeenCalledWith(
       "npx vitest run",
       expect.objectContaining({ cwd: path.resolve(tempRepo) }),
     );
@@ -125,23 +127,21 @@ describe("TestRunner", () => {
   });
 
   it("should return failure details with exitCode and combined stdout/stderr", () => {
-    const execSpy = jest
-      .spyOn(childProcess, "execSync")
-      .mockImplementation(() => {
-        const err: any = new Error("tests failed");
-        err.status = 2;
-        err.stdout = Buffer.from("FAIL src/api.test.ts", "utf8");
-        err.stderr = Buffer.from(
-          "AssertionError: expected true to be false",
-          "utf8",
-        );
-        throw err;
-      });
+    mockedExecSync.mockImplementation(() => {
+      const err: any = new Error("tests failed");
+      err.status = 2;
+      err.stdout = Buffer.from("FAIL src/api.test.ts", "utf8");
+      err.stderr = Buffer.from(
+        "AssertionError: expected true to be false",
+        "utf8",
+      );
+      throw err;
+    });
 
     const runner = new TestRunner(tempRepo, { command: "npm test" });
     const result = runner.run();
 
-    expect(execSpy).toHaveBeenCalledTimes(1);
+    expect(mockedExecSync).toHaveBeenCalledTimes(1);
     expect(result.success).toBe(false);
     expect(result.exitCode).toBe(2);
     expect(result.output).toContain("FAIL src/api.test.ts");
@@ -149,7 +149,7 @@ describe("TestRunner", () => {
   });
 
   it("should fallback exitCode to 1 when thrown error has no numeric status", () => {
-    jest.spyOn(childProcess, "execSync").mockImplementation(() => {
+    mockedExecSync.mockImplementation(() => {
       throw new Error("timeout exceeded");
     });
 

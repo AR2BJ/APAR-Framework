@@ -3,7 +3,10 @@ import * as os from "os";
 import * as path from "path";
 
 import { LLMMessage, LLMProvider, LLMResponse } from "../src/llm/LLMProvider";
-import { Orchestrator, OrchestratorConfig } from "../src/core/Orchestrator";
+import {
+  Orchestrator,
+  OrchestratorConfig,
+} from "../src/orchestrator/Orchestrator";
 
 import { MockLLMProvider } from "../src/llm/MockLLMProvider";
 
@@ -68,6 +71,55 @@ describe("Orchestrator", () => {
   });
 
   it("should run the pipeline on an isolated repo copy and record iteration details", async () => {
+    const { TypeRegenerator } = require("../src/components/TypeRegenerator");
+    const { TypeValidator } = require("../src/components/TypeValidator");
+
+    jest
+      .spyOn(TypeRegenerator.prototype, "generateTypes")
+      .mockImplementation(() => {
+        const outFile = path.join(tempRepoPath, "src", "generated-types.ts");
+        fs.mkdirSync(path.dirname(outFile), { recursive: true });
+        fs.writeFileSync(
+          outFile,
+          "export interface paths {}\nexport type username = string;\n",
+          "utf8",
+        );
+      });
+
+    jest
+      .spyOn(TypeValidator.prototype, "validate")
+      .mockReturnValueOnce({
+        success: true,
+        errors: [],
+        rawOutput: "",
+      })
+      .mockReturnValueOnce({
+        success: false,
+        errors: [
+          {
+            error_code: "TS2551",
+            file_path: "src/api.ts",
+            line: 1,
+            character: 1,
+            message_text: "Property user_name does not exist",
+          },
+        ],
+        rawOutput: "",
+      })
+      .mockReturnValue({
+        success: false,
+        errors: [
+          {
+            error_code: "TS2551",
+            file_path: "src/api.ts",
+            line: 1,
+            character: 1,
+            message_text: "Property user_name does not exist",
+          },
+        ],
+        rawOutput: "",
+      });
+
     const config: OrchestratorConfig = {
       repoPath: tempRepoPath,
       oldSpecPath,
@@ -119,6 +171,11 @@ describe("Orchestrator", () => {
       JSON.stringify({ name: "temp-repo", scripts: { test: "exit 1" } }),
       "utf8",
     );
+    fs.writeFileSync(
+      path.join(tempRepoPath, "src", "api.ts"),
+      "export const getUser = (u: { user_name: string }) => u.user_name;\n",
+      "utf8",
+    );
 
     const { TypeRegenerator } = require("../src/components/TypeRegenerator");
     const { DiffRunner } = require("../src/components/DiffRunner");
@@ -140,39 +197,32 @@ describe("Orchestrator", () => {
       ],
     });
 
+    const tscError = {
+      error_code: "TS2551",
+      file_path: "src/api.ts",
+      line: 1,
+      character: 1,
+      message_text: "Property user_name does not exist",
+    };
+
     const validateSpy = jest
       .spyOn(TypeValidator.prototype, "validate")
       .mockReturnValueOnce({
         success: false,
-        errors: [
-          {
-            error_code: "TS2551",
-            file_path: "src/api.ts",
-            line: 1,
-            character: 1,
-            message_text: "Property user_name does not exist",
-          },
-        ],
+        errors: [tscError],
         rawOutput: "",
-      })
+      }) // baselineBefore
       .mockReturnValueOnce({
         success: false,
-        errors: [
-          {
-            error_code: "TS2551",
-            file_path: "src/api.ts",
-            line: 1,
-            character: 1,
-            message_text: "Property user_name does not exist",
-          },
-        ],
+        errors: [tscError],
         rawOutput: "",
-      })
+      }) // baselineAfter
       .mockReturnValueOnce({
-        success: true,
-        errors: [],
+        success: false,
+        errors: [tscError],
         rawOutput: "",
-      });
+      }) // iter 1 tscBefore
+      .mockReturnValueOnce({ success: true, errors: [], rawOutput: "" }); // iter 1 tscAfter
 
     const testSpy = jest.spyOn(TestRunner.prototype, "run").mockReturnValue({
       success: false,
@@ -187,7 +237,7 @@ describe("Orchestrator", () => {
       "+++ b/src/api.ts",
       "@@ -1,1 +1,1 @@",
       "-export const getUser = (u: { user_name: string }) => u.user_name;",
-      "+export const getUser = (u: { user_name: string }) => u.user_name;",
+      "+export const getUser = (u: { username: string }) => u.username;",
     ].join("\n");
 
     const config: OrchestratorConfig = {
@@ -206,7 +256,7 @@ describe("Orchestrator", () => {
 
     const result = await new Orchestrator(config).run();
 
-    expect(validateSpy).toHaveBeenCalled();
+    expect(validateSpy).toHaveBeenCalledTimes(4);
     expect(testSpy).toHaveBeenCalledTimes(1);
     expect(result.success).toBe(false);
     expect(result.iterations[0].testResult?.success).toBe(false);

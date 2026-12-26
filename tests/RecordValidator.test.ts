@@ -69,7 +69,7 @@ describe("RecordValidator", () => {
       schema: "Unknown",
       old: "legacy_field",
       new: null,
-      endpoint: "users/{id}",
+      endpoint: "paths/users/{id}",
     });
     expect(records[2]).toMatchObject({
       id: "BC-3",
@@ -113,7 +113,7 @@ describe("RecordValidator", () => {
       schema: "User",
       old: "user_name",
       new: "username",
-      endpoint: "/users/{id}",
+      endpoint: "paths/users/{id}",
       source_path: "/components/schemas/User",
     };
 

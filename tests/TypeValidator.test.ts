@@ -1,19 +1,27 @@
-import * as childProcess from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
 import { TypeValidator } from "../src/components/TypeValidator";
+import { execSync } from "child_process";
+
+jest.mock("child_process", () => ({
+  execSync: jest.fn(),
+}));
+
+const mockedExecSync = execSync as jest.MockedFunction<typeof execSync>;
+const actualExecSync =
+  jest.requireActual<typeof import("child_process")>("child_process").execSync;
 
 describe("TypeValidator", () => {
   let tempRoot: string;
 
   beforeEach(() => {
+    jest.resetAllMocks();
     tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "type-validator-test-"));
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
@@ -41,6 +49,16 @@ describe("TypeValidator", () => {
       'const x: number = "hello";\nconsole.log(x);\n',
       "utf8",
     );
+
+    mockedExecSync.mockImplementation(() => {
+      const err: any = new Error("tsc failed");
+      err.stdout = Buffer.from(
+        "src/api.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.",
+        "utf8",
+      );
+      err.stderr = Buffer.from("", "utf8");
+      throw err;
+    });
 
     const validator = new TypeValidator(repoPath);
     const result = validator.validate();
@@ -79,6 +97,8 @@ describe("TypeValidator", () => {
       "utf8",
     );
 
+    mockedExecSync.mockReturnValue(Buffer.from("", "utf8"));
+
     const validator = new TypeValidator(repoPath);
     const result = validator.validate();
 
@@ -100,14 +120,12 @@ describe("TypeValidator", () => {
       "src\\missing.ts:10:2 - error TS2304: Cannot find name foo.",
     ].join("\n");
 
-    const execSpy = jest
-      .spyOn(childProcess, "execSync")
-      .mockImplementation(() => {
-        const err: any = new Error("tsc failed");
-        err.stdout = Buffer.from(rawTscOutput, "utf8");
-        err.stderr = Buffer.from("", "utf8");
-        throw err;
-      });
+    mockedExecSync.mockImplementation(() => {
+      const err: any = new Error("tsc failed");
+      err.stdout = Buffer.from(rawTscOutput, "utf8");
+      err.stderr = Buffer.from("", "utf8");
+      throw err;
+    });
 
     const validator = new TypeValidator(repoPath, {
       timeoutMs: 15_000,
@@ -115,7 +133,7 @@ describe("TypeValidator", () => {
     });
     const result = validator.validate();
 
-    expect(execSpy).toHaveBeenCalledWith(
+    expect(mockedExecSync).toHaveBeenCalledWith(
       "npx tsc --noEmit --pretty false",
       expect.objectContaining({
         cwd: path.resolve(repoPath),
@@ -142,5 +160,14 @@ describe("TypeValidator", () => {
       error_code: "TS2304",
       context_code: "",
     });
+  });
+
+  it("should verify local tsc binary is executable when present", () => {
+    const localTsc = path.join(process.cwd(), "node_modules", ".bin", "tsc");
+    if (!fs.existsSync(localTsc)) return;
+
+    expect(() =>
+      actualExecSync(`"${localTsc}" --version`, { stdio: "pipe" }),
+    ).not.toThrow();
   });
 });

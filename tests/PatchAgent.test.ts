@@ -8,10 +8,12 @@ import { MockLLMProvider } from "../src/llm/MockLLMProvider";
 class ScriptedLLMProvider implements LLMProvider {
   public callCount = 0;
   public lastPrompt = "";
+  public lastMessages: LLMMessage[] = [];
 
   constructor(private readonly responses: string[]) {}
 
   async chat(messages: LLMMessage[]): Promise<LLMResponse> {
+    this.lastMessages = messages;
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
     this.lastPrompt = lastUser?.content ?? "";
 
@@ -67,7 +69,7 @@ describe("PatchAgent", () => {
     expect(mockLLM.callCount).toBe(1);
   });
 
-  it("should extract JSON object from markdown code fences", async () => {
+  it("should extract JSON object from markdown code fences and include system message", async () => {
     const llm = new ScriptedLLMProvider([
       `\`\`\`json\n{
         "patch": "--- a/src/api.ts\\n+++ b/src/api.ts\\n@@ -1,1 +1,1 @@\\n-return user.user_name;\\n+return user.username;",
@@ -81,6 +83,7 @@ describe("PatchAgent", () => {
     expect(result.patch).toContain("user.username");
     expect(result.explanation).toBe("Renamed user_name to username");
     expect(result.usage?.total_tokens).toBe(50);
+    expect(llm.lastMessages.some((m) => m.role === "system")).toBe(true);
   });
 
   it("should include guard violations, interpreted feedback, and raw errors in prompt", async () => {
@@ -153,6 +156,21 @@ describe("PatchAgent", () => {
 
     expect(llm.lastPrompt).toContain("src/first.ts:1");
     expect(llm.lastPrompt).not.toContain("src/second.ts:2");
+  });
+
+  it("should handle empty affectedLocations without throwing", async () => {
+    const llm = new ScriptedLLMProvider([
+      JSON.stringify({
+        patch: "--- a/src/api.ts\n+++ b/src/api.ts\n-a\n+b",
+        explanation: "No locations provided",
+      }),
+    ]);
+    const agent = new PatchAgent(llm);
+
+    const result = await agent.generatePatch(sampleBcRecords, new Map());
+
+    expect(result.patch).toContain("+b");
+    expect(result.explanation).toBe("No locations provided");
   });
 
   it("should retry on invalid or empty patch and accumulate usage", async () => {
