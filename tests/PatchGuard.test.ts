@@ -43,6 +43,23 @@ describe("PatchGuard", () => {
     expect(result.violations.some((v) => v.includes("حذف"))).toBe(true);
   });
 
+  it("should ignore git metadata lines when computing net deletions", () => {
+    const patch = [
+      "diff --git a/src/service.ts b/src/service.ts",
+      "similarity index 90%",
+      "rename from src/old-service.ts",
+      "rename to src/service.ts",
+      "--- a/src/old-service.ts",
+      "+++ b/src/service.ts",
+      "@@ -1,3 +1,3 @@",
+      "- const a = 1;",
+      "+ const a = 2;",
+    ].join("\n");
+
+    const result = guard.checkPatch(patch);
+    expect(result.isValid).toBe(true);
+  });
+
   it("should allow high deletion ratio when totalChanges is below minChangesForDeletionCheck", () => {
     const smallGuard = new PatchGuard({ minChangesForDeletionCheck: 6 });
     const patch = ["- a", "- b", "- c", "+ d"].join("\n");
@@ -57,7 +74,7 @@ describe("PatchGuard", () => {
       minChangesForDeletionCheck: 4,
       maxDeletionRatio: 0.25,
     });
-    const patch = ["- a", "- b", "+ c", "+ d"].join("\n"); // netDeletions=0 -> valid
+    const patch = ["- a", "- b", "+ c", "+ d"].join("\n");
 
     expect(strictGuard.checkPatch(patch).isValid).toBe(true);
   });
@@ -77,15 +94,19 @@ describe("PatchGuard", () => {
     expect(result.violations).toHaveLength(0);
   });
 
-  it("should reject patch modifying test files via +++ or diff --git headers", () => {
+  it("should reject patch modifying test files via +++, diff --git, quoted paths, or rename headers", () => {
     const patchFromHeader = `--- a/src/foo.test.ts\n+++ b/src/foo.test.ts\n- old test\n+ new test`;
     const patchFromGitHeader = `diff --git a/src/bar.spec.ts b/src/bar.spec.ts\n- a\n+ b`;
+    const patchQuoted = `diff --git "a/src/my.test.ts" "b/src/my.test.ts"\n- a\n+ b`;
+    const patchRename = `rename from src/old.ts\nrename to src/new.spec.ts`;
 
     expect(guard.checkPatch(patchFromHeader).isValid).toBe(false);
     expect(guard.checkPatch(patchFromHeader).violations).toContain(
       "پچ شامل تغییر در فایل‌های تست است.",
     );
     expect(guard.checkPatch(patchFromGitHeader).isValid).toBe(false);
+    expect(guard.checkPatch(patchQuoted).isValid).toBe(false);
+    expect(guard.checkPatch(patchRename).isValid).toBe(false);
   });
 
   it("should not flag non-test files even if a test file name appears in comments", () => {

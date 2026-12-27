@@ -3,9 +3,11 @@ import { LLMMessage, LLMProvider } from "../llm/LLMProvider";
 import { BCRecord } from "./RecordValidator";
 import { CodeLocation } from "./SymbolTracker";
 import { InterpretedFeedback } from "./ErrorInterpreter";
+import { SearchReplaceEdit } from "./PatchApplier";
 
 export interface PatchResult {
   patch: string;
+  edits?: SearchReplaceEdit[];
   explanation: string;
   usage?: {
     prompt_tokens: number;
@@ -56,7 +58,7 @@ export class PatchAgent {
       {
         role: "system",
         content:
-          "You are a TypeScript expert that generates unified diff patches to fix breaking API changes without modifying test files or generated types. Return ONLY a valid JSON object without markdown fences.",
+          "You are a TypeScript expert that fixes breaking API changes without modifying test files or generated types. Prefer structured search/replace edits (and/or a minimal unified diff patch). Return ONLY a valid JSON object without markdown fences.",
       },
       { role: "user", content: prompt },
     ];
@@ -86,24 +88,33 @@ export class PatchAgent {
         const parsed = JSON.parse(extracted);
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
           throw new Error(
-            'Expected JSON object with "patch" and "explanation".',
+            'Expected JSON object with "edits" or "patch", and "explanation".',
           );
         }
 
         const patch =
           typeof parsed.patch === "string" ? parsed.patch.trim() : "";
+        const edits = this.parseEdits(parsed.edits);
         const explanation =
           typeof parsed.explanation === "string"
             ? parsed.explanation.trim()
             : "";
 
-        if (!patch) {
-          throw new Error('Missing or empty "patch" field in LLM response.');
+        if (!patch && (!edits || edits.length === 0)) {
+          throw new Error(
+            'Missing or empty "patch" and "edits" fields in LLM response.',
+          );
         }
 
-        console.log(`[PatchAgent] Generated patch (${patch.length} chars).`);
+        const derivedPatch =
+          patch || this.synthesizePatchFromEdits(edits ?? []);
+
+        console.log(
+          `[PatchAgent] Generated patch (${derivedPatch.length} chars${edits?.length ? `, ${edits.length} edits` : ""}).`,
+        );
         return {
-          patch,
+          patch: derivedPatch,
+          edits,
           explanation,
           usage: hasUsage
             ? {
@@ -124,7 +135,7 @@ export class PatchAgent {
           messages.push({
             role: "user",
             content:
-              'Your previous response was invalid. Return ONLY a JSON object with non-empty string "patch" (unified diff) and string "explanation". Do not use @ts-ignore, @ts-expect-error, or as any.',
+              'Your previous response was invalid. Return ONLY a JSON object with non-empty "edits" (array of {file, search, replace}) and/or non-empty "patch" (unified diff), plus string "explanation". Do not use @ts-ignore, @ts-expect-error, or as any.',
           });
         }
       }
@@ -134,6 +145,45 @@ export class PatchAgent {
       "[PatchAgent] Failed to parse LLM response as JSON after retries.",
     );
     throw new Error(`Invalid LLM response: ${String(lastError)}`);
+  }
+
+  private parseEdits(rawEdits: unknown): SearchReplaceEdit[] | undefined {
+    if (!Array.isArray(rawEdits) || rawEdits.length === 0) {
+      return undefined;
+    }
+
+    const valid: SearchReplaceEdit[] = [];
+    for (const item of rawEdits) {
+      if (!item || typeof item !== "object") continue;
+      const file =
+        typeof (item as any).file === "string" ? (item as any).file.trim() : "";
+      const search =
+        typeof (item as any).search === "string" ? (item as any).search : "";
+      const replace =
+        typeof (item as any).replace === "string" ? (item as any).replace : "";
+
+      if (file && search.length > 0) {
+        valid.push({ file, search, replace });
+      }
+    }
+
+    return valid.length > 0 ? valid : undefined;
+  }
+
+  private synthesizePatchFromEdits(edits: SearchReplaceEdit[]): string {
+    return edits
+      .map((edit) => {
+        const searchLines = edit.search.split(/\r?\n/);
+        const replaceLines = edit.replace.split(/\r?\n/);
+        return [
+          `--- a/${edit.file}`,
+          `+++ b/${edit.file}`,
+          `@@ -1,${searchLines.length} +1,${replaceLines.length} @@`,
+          ...searchLines.map((l) => `-${l}`),
+          ...replaceLines.map((l) => `+${l}`),
+        ].join("\n");
+      })
+      .join("\n");
   }
 
   private buildContext(
@@ -181,12 +231,19 @@ export class PatchAgent {
 
   private buildPrompt(context: string): string {
     return `The following TypeScript code has references affected by API breaking changes.
-Generate a minimal unified diff patch (git diff format) to fix them without modifying test files or generated types, and without using @ts-ignore, @ts-expect-error, or "as any".
+Generate minimal fixes without modifying test files or generated types, and without using @ts-ignore, @ts-expect-error, or "as any".
 
 ${context}
 
 Return ONLY a JSON object with this structure:
 {
+  "edits": [
+    {
+      "file": "src/file.ts",
+      "search": "exact existing snippet",
+      "replace": "replacement snippet"
+    }
+  ],
   "patch": "--- a/file.ts\\n+++ b/file.ts\\n@@ -1,3 +1,3 @@\\n- old line\\n+ new line",
   "explanation": "Brief explanation of what was changed"
 }`;

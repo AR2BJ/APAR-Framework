@@ -1,5 +1,6 @@
+import { LLMProvider, LLMResponse } from "../llm/LLMProvider";
+
 import { BCRecord } from "./RecordValidator";
-import { LLMProvider } from "../llm/LLMProvider";
 import { RawChange } from "./DiffRunner";
 
 export type BreakingChangeType =
@@ -9,6 +10,11 @@ export type BreakingChangeType =
   | "TYPE_CHANGED"
   | "COMPOSITE"
   | "UNKNOWN";
+
+export interface ClassificationResult {
+  records: BCRecord[];
+  usage?: LLMResponse["usage"];
+}
 
 const VALID_CHANGE_TYPES = new Set<BreakingChangeType>([
   "PROPERTY_RENAMED",
@@ -33,16 +39,41 @@ export class ChangeClassifier {
     this.maxRetries = options.maxRetries ?? 1;
   }
 
+  private addUsage(
+    acc: {
+      prompt_tokens: number;
+      completion_tokens: number;
+      total_tokens: number;
+    },
+    usage?: LLMResponse["usage"],
+  ): boolean {
+    if (!usage) return false;
+    acc.prompt_tokens += usage.prompt_tokens ?? 0;
+    acc.completion_tokens += usage.completion_tokens ?? 0;
+    acc.total_tokens += usage.total_tokens ?? 0;
+    return true;
+  }
+
   /**
    * تفاوت‌های خام را با LLM به BC Records معنادار تبدیل می‌کند.
    */
   public async classify(rawChanges: RawChange[]): Promise<BCRecord[]> {
+    const result = await this.classifyWithUsage(rawChanges);
+    return result.records;
+  }
+
+  /**
+   * همان classify، همراه با تجمیع مصرف توکن در همهٔ تلاش‌ها (شامل retry).
+   */
+  public async classifyWithUsage(
+    rawChanges: RawChange[],
+  ): Promise<ClassificationResult> {
     console.log(
       `[ChangeClassifier] Classifying ${rawChanges.length} raw changes...`,
     );
 
     if (rawChanges.length === 0) {
-      return [];
+      return { records: [], usage: undefined };
     }
 
     const changesList = rawChanges
@@ -87,10 +118,21 @@ Return ONLY a JSON array with this structure:
       { role: "user", content: basePrompt },
     ];
 
+    const totalUsage = {
+      prompt_tokens: 0,
+      completion_tokens: 0,
+      total_tokens: 0,
+    };
+    let hasAnyUsage = false;
+
     let lastError: unknown;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       const response = await this.llm.chat(messages);
+      if (this.addUsage(totalUsage, response.usage)) {
+        hasAnyUsage = true;
+      }
+
       const extracted = this.extractJsonArray(response.content);
 
       try {
@@ -105,7 +147,10 @@ Return ONLY a JSON array with this structure:
         console.log(
           `[ChangeClassifier] LLM returned ${normalized.length} valid records.`,
         );
-        return normalized;
+        return {
+          records: normalized,
+          usage: hasAnyUsage ? totalUsage : undefined,
+        };
       } catch (err) {
         lastError = err;
         console.warn(

@@ -40,6 +40,15 @@ function copyDirRecursive(src: string, dest: string): void {
   }
 }
 
+function writeMinimalSampleApi(repoPath: string): void {
+  fs.mkdirSync(path.join(repoPath, "src"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repoPath, "src", "api.ts"),
+    "export const getUser = (u: { user_name: string }) => u.user_name;\n",
+    "utf8",
+  );
+}
+
 describe("Orchestrator", () => {
   const fixtureDir = path.resolve(__dirname, "../data/scenarios/test");
   const sourceRepoPath = path.join(fixtureDir, "client-repo");
@@ -56,12 +65,7 @@ describe("Orchestrator", () => {
     if (fs.existsSync(sourceRepoPath)) {
       copyDirRecursive(sourceRepoPath, tempRepoPath);
     } else {
-      fs.mkdirSync(path.join(tempRepoPath, "src"), { recursive: true });
-      fs.writeFileSync(
-        path.join(tempRepoPath, "src", "api.ts"),
-        "export const getUser = (u: { user_name: string }) => u.user_name;\n",
-        "utf8",
-      );
+      writeMinimalSampleApi(tempRepoPath);
     }
   });
 
@@ -86,39 +90,18 @@ describe("Orchestrator", () => {
         );
       });
 
+    const tsError = {
+      error_code: "TS2551",
+      file_path: "src/api.ts",
+      line: 1,
+      character: 1,
+      message_text: "Property user_name does not exist",
+    };
+
     jest
       .spyOn(TypeValidator.prototype, "validate")
-      .mockReturnValueOnce({
-        success: true,
-        errors: [],
-        rawOutput: "",
-      })
-      .mockReturnValueOnce({
-        success: false,
-        errors: [
-          {
-            error_code: "TS2551",
-            file_path: "src/api.ts",
-            line: 1,
-            character: 1,
-            message_text: "Property user_name does not exist",
-          },
-        ],
-        rawOutput: "",
-      })
-      .mockReturnValue({
-        success: false,
-        errors: [
-          {
-            error_code: "TS2551",
-            file_path: "src/api.ts",
-            line: 1,
-            character: 1,
-            message_text: "Property user_name does not exist",
-          },
-        ],
-        rawOutput: "",
-      });
+      .mockReturnValueOnce({ success: true, errors: [], rawOutput: "" })
+      .mockReturnValue({ success: false, errors: [tsError], rawOutput: "" });
 
     const config: OrchestratorConfig = {
       repoPath: tempRepoPath,
@@ -132,12 +115,15 @@ describe("Orchestrator", () => {
       enableChangeClassifier: false,
       enableErrorInterpreter: false,
       enableTestRunner: false,
+      executionIsolation: "none",
     };
 
-    const orchestrator = new Orchestrator(config);
-    const result = await orchestrator.run();
+    const result = await new Orchestrator(config).run();
 
-    expect(result).toBeDefined();
+    expect(result.isolationModeUsed).toBe("none");
+    expect(result.effectiveRepoPath).toBe(path.resolve(tempRepoPath));
+    expect(result.baselineBeforeErrors).toEqual([]);
+    expect(result.baselineErrors.length).toBeGreaterThan(0);
     expect(result.bcRecords.length).toBeGreaterThan(0);
     expect(result.totalIterations).toBeGreaterThan(0);
     expect(result.totalIterations).toBeLessThanOrEqual(2);
@@ -145,6 +131,147 @@ describe("Orchestrator", () => {
     expect(result.iterations.length).toBe(result.totalIterations);
     expect(result.iterations[0].patchGuardResult).toBeDefined();
   }, 120_000);
+
+  it("should isolate execution with temp-copy and leave source repo untouched", async () => {
+    const originalApiPath = path.join(tempRepoPath, "src", "api.ts");
+    const originalContent = fs.readFileSync(originalApiPath, "utf8");
+
+    const { TypeRegenerator } = require("../src/components/TypeRegenerator");
+    const { TypeValidator } = require("../src/components/TypeValidator");
+
+    jest
+      .spyOn(TypeRegenerator.prototype, "generateTypes")
+      .mockImplementation(() => {});
+
+    const tsError = {
+      error_code: "TS2551",
+      file_path: "src/api.ts",
+      line: 1,
+      character: 1,
+      message_text: "Property user_name does not exist",
+    };
+
+    jest
+      .spyOn(TypeValidator.prototype, "validate")
+      .mockReturnValueOnce({ success: true, errors: [], rawOutput: "" })
+      .mockReturnValue({ success: false, errors: [tsError], rawOutput: "" });
+
+    const patch = [
+      "--- a/src/api.ts",
+      "+++ b/src/api.ts",
+      "@@ -1,1 +1,1 @@",
+      "-export const getUser = (u: { user_name: string }) => u.user_name;",
+      "+export const getUser = (u: { username: string }) => u.username;",
+    ].join("\n");
+
+    const result = await new Orchestrator({
+      repoPath: tempRepoPath,
+      oldSpecPath,
+      newSpecPath,
+      generatedTypesPath: "src/generated-types.ts",
+      maxIterations: 1,
+      maxTokens: 10_000,
+      maxTimeMs: 30_000,
+      llmProvider: new ScriptedPatchLLM(patch),
+      enableErrorInterpreter: false,
+      enableTestRunner: false,
+      executionIsolation: "temp-copy",
+    }).run();
+
+    expect(result.isolationModeUsed).toBe("temp-copy");
+    expect(result.effectiveRepoPath).not.toBe(path.resolve(tempRepoPath));
+    expect(fs.existsSync(result.effectiveRepoPath)).toBe(false);
+    expect(fs.readFileSync(originalApiPath, "utf8")).toBe(originalContent);
+  });
+
+  it("should extract multi-line edits preserving context lines from unified diff", () => {
+    const orchestrator = new Orchestrator({
+      repoPath: tempRepoPath,
+      oldSpecPath,
+      newSpecPath,
+      generatedTypesPath: "src/generated-types.ts",
+      maxIterations: 1,
+      maxTokens: 10_000,
+      maxTimeMs: 10_000,
+    });
+
+    const patch = [
+      "--- a/src/api.ts",
+      "+++ b/src/api.ts",
+      "@@ -1,3 +1,3 @@",
+      " import { User } from './types';",
+      "-export const getName = (u: User) => u.user_name;",
+      "+export const getName = (u: User) => u.username;",
+      " export const ping = () => 'ok';",
+    ].join("\n");
+
+    const edits = (
+      orchestrator as unknown as {
+        extractEdits: (
+          p: { patch: string },
+          locs: Map<string, unknown[]>,
+        ) => Array<{ file: string; search: string; replace: string }>;
+      }
+    ).extractEdits({ patch }, new Map());
+
+    expect(edits).toEqual([
+      {
+        file: "src/api.ts",
+        search:
+          " import { User } from './types';\nexport const getName = (u: User) => u.user_name;\n export const ping = () => 'ok';".replace(
+            /^ /gm,
+            "",
+          ),
+        replace:
+          "import { User } from './types';\nexport const getName = (u: User) => u.username;\nexport const ping = () => 'ok';",
+      },
+    ]);
+  });
+
+  it("should extract new file and deleted file edits from unified diff headers", () => {
+    const orchestrator = new Orchestrator({
+      repoPath: tempRepoPath,
+      oldSpecPath,
+      newSpecPath,
+      generatedTypesPath: "src/generated-types.ts",
+      maxIterations: 1,
+      maxTokens: 10_000,
+      maxTimeMs: 10_000,
+    });
+
+    const patch = [
+      "--- /dev/null",
+      "+++ b/src/new-client.ts",
+      "@@ -0,0 +1,1 @@",
+      "+export const version = 2;",
+      "--- a/src/legacy.ts",
+      "+++ /dev/null",
+      "@@ -1,1 +0,0 @@",
+      "-export const legacy = true;",
+    ].join("\n");
+
+    const edits = (
+      orchestrator as unknown as {
+        extractEdits: (
+          p: { patch: string },
+          locs: Map<string, unknown[]>,
+        ) => Array<{ file: string; search: string; replace: string }>;
+      }
+    ).extractEdits({ patch }, new Map());
+
+    expect(edits).toEqual([
+      {
+        file: "src/new-client.ts",
+        search: "",
+        replace: "export const version = 2;",
+      },
+      {
+        file: "src/legacy.ts",
+        search: "export const legacy = true;",
+        replace: "",
+      },
+    ]);
+  });
 
   it("should fail fast with a clear reason if TypeRegenerator throws", async () => {
     const config: OrchestratorConfig = {
@@ -165,17 +292,106 @@ describe("Orchestrator", () => {
     expect(result.totalIterations).toBe(0);
   });
 
+  it("should fail fast when strictBaseline is true and pre-regen errors exist", async () => {
+    const { TypeValidator } = require("../src/components/TypeValidator");
+    jest.spyOn(TypeValidator.prototype, "validate").mockReturnValueOnce({
+      success: false,
+      errors: [
+        {
+          error_code: "TS2304",
+          file_path: "src/api.ts",
+          line: 1,
+          character: 1,
+          message_text: "Cannot find name foo",
+        },
+      ],
+      rawOutput: "",
+    });
+
+    const config: OrchestratorConfig = {
+      repoPath: tempRepoPath,
+      oldSpecPath,
+      newSpecPath,
+      generatedTypesPath: "src/generated-types.ts",
+      maxIterations: 1,
+      maxTokens: 10_000,
+      maxTimeMs: 10_000,
+      strictBaseline: true,
+    };
+
+    const result = await new Orchestrator(config).run();
+
+    expect(result.success).toBe(false);
+    expect(result.reason).toContain("Invalid baseline");
+    expect(result.baselineBeforeErrors.length).toBe(1);
+    expect(result.totalIterations).toBe(0);
+  });
+
+  it("should not treat skipped tests as passing when enableTestRunner is true", async () => {
+    const { TypeRegenerator } = require("../src/components/TypeRegenerator");
+    const { DiffRunner } = require("../src/components/DiffRunner");
+    const { TypeValidator } = require("../src/components/TypeValidator");
+    const { TestRunner } = require("../src/components/TestRunner");
+
+    jest
+      .spyOn(TypeRegenerator.prototype, "generateTypes")
+      .mockImplementation(() => {});
+    jest.spyOn(DiffRunner.prototype, "run").mockReturnValue({
+      rawJson: {},
+      changes: [],
+    });
+
+    const tscError = {
+      error_code: "TS2551",
+      file_path: "src/api.ts",
+      line: 1,
+      character: 1,
+      message_text: "Property user_name does not exist",
+    };
+
+    jest
+      .spyOn(TypeValidator.prototype, "validate")
+      .mockReturnValueOnce({ success: true, errors: [], rawOutput: "" })
+      .mockReturnValueOnce({
+        success: false,
+        errors: [tscError],
+        rawOutput: "",
+      })
+      .mockReturnValue({ success: true, errors: [], rawOutput: "" });
+
+    jest.spyOn(TestRunner.prototype, "run").mockReturnValue({
+      success: true,
+      skipped: true,
+      exitCode: 0,
+      output: "SKIPPED",
+      durationMs: 1,
+      command: "npm test",
+    });
+
+    const result = await new Orchestrator({
+      repoPath: tempRepoPath,
+      oldSpecPath,
+      newSpecPath,
+      generatedTypesPath: "src/generated-types.ts",
+      maxIterations: 1,
+      maxTokens: 10_000,
+      maxTimeMs: 30_000,
+      enableTestRunner: true,
+      testCommand: "npm test",
+    }).run();
+
+    expect(result.success).toBe(false);
+    expect(result.iterations.length).toBeGreaterThan(0);
+    expect(result.iterations[0]?.testResult?.skipped).toBe(true);
+  });
+
   it("should pass regression feedback when enableTestRunner is true and tests fail after tsc passes", async () => {
     fs.writeFileSync(
       path.join(tempRepoPath, "package.json"),
       JSON.stringify({ name: "temp-repo", scripts: { test: "exit 1" } }),
       "utf8",
     );
-    fs.writeFileSync(
-      path.join(tempRepoPath, "src", "api.ts"),
-      "export const getUser = (u: { user_name: string }) => u.user_name;\n",
-      "utf8",
-    );
+    writeMinimalSampleApi(tempRepoPath);
 
     const { TypeRegenerator } = require("../src/components/TypeRegenerator");
     const { DiffRunner } = require("../src/components/DiffRunner");
@@ -211,18 +427,18 @@ describe("Orchestrator", () => {
         success: false,
         errors: [tscError],
         rawOutput: "",
-      }) // baselineBefore
+      })
       .mockReturnValueOnce({
         success: false,
         errors: [tscError],
         rawOutput: "",
-      }) // baselineAfter
+      })
       .mockReturnValueOnce({
         success: false,
         errors: [tscError],
         rawOutput: "",
-      }) // iter 1 tscBefore
-      .mockReturnValueOnce({ success: true, errors: [], rawOutput: "" }); // iter 1 tscAfter
+      })
+      .mockReturnValueOnce({ success: true, errors: [], rawOutput: "" });
 
     const testSpy = jest.spyOn(TestRunner.prototype, "run").mockReturnValue({
       success: false,
@@ -247,7 +463,7 @@ describe("Orchestrator", () => {
       generatedTypesPath: "src/generated-types.ts",
       maxIterations: 1,
       maxTokens: 10_000,
-      maxTimeMs: 10_000,
+      maxTimeMs: 30_000,
       llmProvider: new ScriptedPatchLLM(patch),
       enableErrorInterpreter: false,
       enableTestRunner: true,
@@ -259,7 +475,7 @@ describe("Orchestrator", () => {
     expect(validateSpy).toHaveBeenCalledTimes(4);
     expect(testSpy).toHaveBeenCalledTimes(1);
     expect(result.success).toBe(false);
-    expect(result.iterations[0].testResult?.success).toBe(false);
-    expect(result.iterations[0].applyResult?.applied).toBe(true);
+    expect(result.iterations[0]?.testResult?.success).toBe(false);
+    expect(result.iterations[0]?.applyResult?.applied).toBe(true);
   });
 });

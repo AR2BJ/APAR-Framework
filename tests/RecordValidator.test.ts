@@ -81,6 +81,45 @@ describe("RecordValidator", () => {
     });
   });
 
+  it("should preserve extra deletions/additions within the same schema group", () => {
+    const validator = new RecordValidator();
+
+    const rawChanges: RawChange[] = [
+      {
+        type: "deleted",
+        path: "/components/schemas/User/properties",
+        oldValue: "user_name",
+        description: "",
+      },
+      {
+        type: "added",
+        path: "/components/schemas/User/properties",
+        newValue: "username",
+        description: "",
+      },
+      {
+        type: "deleted",
+        path: "/components/schemas/User/properties",
+        oldValue: "legacy_token",
+        description: "",
+      },
+    ];
+
+    const records = validator.process(rawChanges);
+
+    expect(records).toHaveLength(2);
+    expect(records[0]).toMatchObject({
+      type: "PROPERTY_RENAMED",
+      old: "user_name",
+      new: "username",
+    });
+    expect(records[1]).toMatchObject({
+      type: "PROPERTY_REMOVED",
+      old: "legacy_token",
+      new: null,
+    });
+  });
+
   it("should deduplicate repeated changes in process()", () => {
     const validator = new RecordValidator();
 

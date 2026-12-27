@@ -21,11 +21,42 @@ export class TypeValidator {
   private readonly repoPath: string;
   private readonly timeoutMs: number;
   private readonly maxBufferBytes: number;
+  private readonly projectRoot: string;
 
   constructor(repoPath: string, options: TypeValidatorOptions = {}) {
     this.repoPath = path.resolve(repoPath);
     this.timeoutMs = options.timeoutMs ?? 60_000;
     this.maxBufferBytes = options.maxBufferBytes ?? 10 * 1024 * 1024;
+    this.projectRoot = path.resolve(__dirname, "../..");
+  }
+
+  private resolveTscCommand(): string {
+    const localBin = path.join(this.projectRoot, "node_modules", ".bin", "tsc");
+    if (fs.existsSync(localBin)) {
+      return `"${localBin}" --noEmit --pretty false`;
+    }
+    return "npx tsc --noEmit --pretty false";
+  }
+
+  private buildExecEnv(): NodeJS.ProcessEnv {
+    const rootNodeModules = path.join(this.projectRoot, "node_modules");
+    const rootBin = path.join(rootNodeModules, ".bin");
+    const currentPath = process.env.PATH ?? "";
+    const pathEntries = currentPath.split(path.delimiter).filter(Boolean);
+    const mergedPath = pathEntries.includes(rootBin)
+      ? currentPath
+      : [rootBin, ...pathEntries].join(path.delimiter);
+
+    const existingNodePath = process.env.NODE_PATH ?? "";
+    const mergedNodePath = existingNodePath
+      ? `${rootNodeModules}${path.delimiter}${existingNodePath}`
+      : rootNodeModules;
+
+    return {
+      ...process.env,
+      PATH: mergedPath,
+      NODE_PATH: mergedNodePath,
+    };
   }
 
   public validate(): {
@@ -35,7 +66,7 @@ export class TypeValidator {
   } {
     console.log(`[TypeValidator] Running tsc --noEmit in ${this.repoPath}...`);
 
-    const command = "npx tsc --noEmit --pretty false";
+    const command = this.resolveTscCommand();
     let output = "";
     let success = false;
 
@@ -45,12 +76,15 @@ export class TypeValidator {
         stdio: "pipe",
         timeout: this.timeoutMs,
         maxBuffer: this.maxBufferBytes,
+        env: this.buildExecEnv(),
       }).toString("utf8");
       success = true;
     } catch (error: any) {
       const stdout = error?.stdout ? error.stdout.toString("utf8") : "";
       const stderr = error?.stderr ? error.stderr.toString("utf8") : "";
-      output = `${stdout}\n${stderr}`.trim();
+      const fallbackMsg =
+        !stdout && !stderr && error?.message ? String(error.message) : "";
+      output = `${stdout}\n${stderr}\n${fallbackMsg}`.trim();
       success = false;
     }
 

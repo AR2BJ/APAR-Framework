@@ -17,6 +17,7 @@ export class TypeRegenerator {
   private readonly repoPath: string;
   private readonly timeoutMs: number;
   private readonly maxBufferBytes: number;
+  private readonly projectRoot: string;
 
   constructor(
     repoPath: string,
@@ -27,6 +28,44 @@ export class TypeRegenerator {
     this.repoPath = path.resolve(repoPath);
     this.timeoutMs = options.timeoutMs ?? 60_000;
     this.maxBufferBytes = options.maxBufferBytes ?? 10 * 1024 * 1024;
+    this.projectRoot = path.resolve(__dirname, "../..");
+  }
+
+  private resolveBinCommand(
+    binName: "openapi-typescript" | "tsc",
+    fallbackCommand: string,
+  ): string {
+    const localBin = path.join(
+      this.projectRoot,
+      "node_modules",
+      ".bin",
+      binName,
+    );
+    if (fs.existsSync(localBin)) {
+      return `"${localBin}"`;
+    }
+    return fallbackCommand;
+  }
+
+  private buildExecEnv(): NodeJS.ProcessEnv {
+    const rootNodeModules = path.join(this.projectRoot, "node_modules");
+    const rootBin = path.join(rootNodeModules, ".bin");
+    const currentPath = process.env.PATH ?? "";
+    const pathEntries = currentPath.split(path.delimiter).filter(Boolean);
+    const mergedPath = pathEntries.includes(rootBin)
+      ? currentPath
+      : [rootBin, ...pathEntries].join(path.delimiter);
+
+    const existingNodePath = process.env.NODE_PATH ?? "";
+    const mergedNodePath = existingNodePath
+      ? `${rootNodeModules}${path.delimiter}${existingNodePath}`
+      : rootNodeModules;
+
+    return {
+      ...process.env,
+      PATH: mergedPath,
+      NODE_PATH: mergedNodePath,
+    };
   }
 
   /**
@@ -49,7 +88,11 @@ export class TypeRegenerator {
 
     fs.mkdirSync(path.dirname(absoluteOutputPath), { recursive: true });
 
-    const command = `npx openapi-typescript "${absoluteSpecPath}" -o "${absoluteOutputPath}"`;
+    const binCmd = this.resolveBinCommand(
+      "openapi-typescript",
+      "npx openapi-typescript",
+    );
+    const command = `${binCmd} "${absoluteSpecPath}" -o "${absoluteOutputPath}"`;
 
     try {
       const output = execSync(command, {
@@ -57,6 +100,7 @@ export class TypeRegenerator {
         stdio: "pipe",
         timeout: this.timeoutMs,
         maxBuffer: this.maxBufferBytes,
+        env: this.buildExecEnv(),
       }).toString("utf8");
 
       if (output.trim()) {
@@ -79,12 +123,16 @@ export class TypeRegenerator {
    */
   public getTscBaseline(): TscBaselineResult {
     console.log("[TypeRegenerator] Running tsc baseline check...");
+    const binCmd = this.resolveBinCommand("tsc", "npx tsc");
+    const command = `${binCmd} --noEmit --pretty false`;
+
     try {
-      const output = execSync("npx tsc --noEmit --pretty false", {
+      const output = execSync(command, {
         cwd: this.repoPath,
         stdio: "pipe",
         timeout: this.timeoutMs,
         maxBuffer: this.maxBufferBytes,
+        env: this.buildExecEnv(),
       }).toString("utf8");
       return { hasErrors: false, output };
     } catch (error: any) {

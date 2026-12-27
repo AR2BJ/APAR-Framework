@@ -14,6 +14,8 @@ export interface PatchApplierOptions {
   forbiddenPatterns?: RegExp[];
   /** استفاده از git apply به جای ویرایش اتمی search/replace (اختیاری) */
   useGitWorktreeCheck?: boolean;
+  /** اجازه به fallbackهای کنترل‌شده (نرمال‌سازی CRLF، بلوک هم‌تراز یکتا، تغییر نام شناسه) */
+  allowFuzzyFallback?: boolean;
 }
 
 export interface ApplyResult {
@@ -26,6 +28,7 @@ export interface ApplyResult {
 export class PatchApplier {
   private readonly repoRoot: string;
   private readonly forbiddenPatterns: RegExp[];
+  private readonly allowFuzzyFallback: boolean;
 
   constructor(repoPath: string, options: PatchApplierOptions = {}) {
     this.repoRoot = path.resolve(repoPath);
@@ -36,11 +39,12 @@ export class PatchApplier {
       /(?:^|\/)__tests__\//,
       /generated-types\.d?\.ts$/,
     ];
+    this.allowFuzzyFallback = options.allowFuzzyFallback ?? true;
   }
 
   /**
    * اعمال اتمی مجموعه‌ای از ویرایش‌های search/replace روی مخزن.
-   * اگر هر edit نامعتبر باشد یا search دقیقاً یک‌بار پیدا نشود، هیچ فایلی تغییر نمی‌کند.
+   * اگر هر edit نامعتبر باشد یا نتوان به‌صورت یکتا و ایمن اعمالش کرد، هیچ فایلی تغییر نمی‌کند.
    */
   public applyEdits(edits: SearchReplaceEdit[]): ApplyResult {
     const errors: string[] = [];
@@ -96,17 +100,12 @@ export class PatchApplier {
     for (const edit of edits) {
       const absPath = resolvedTargets.get(edit.file)!;
       const current = stagedContents.get(absPath)!;
-      const matchCount = this.countOccurrences(current, edit.search);
+      const result = this.applySingleEdit(current, edit);
 
-      if (matchCount === 0) {
-        errors.push(`عبارت search در فایل '${edit.file}' یافت نشد (۰ مورد).`);
-      } else if (matchCount > 1) {
-        errors.push(
-          `عبارت search در فایل '${edit.file}' یکتا نیست (${matchCount} مورد یافت شد).`,
-        );
+      if (!result.ok) {
+        errors.push(`در فایل '${edit.file}': ${result.error}`);
       } else {
-        const updated = current.replace(edit.search, edit.replace);
-        stagedContents.set(absPath, updated);
+        stagedContents.set(absPath, result.updated);
       }
     }
 
@@ -155,6 +154,174 @@ export class PatchApplier {
       unifiedDiff,
       errors: [],
     };
+  }
+
+  private applySingleEdit(
+    content: string,
+    edit: SearchReplaceEdit,
+  ): { ok: true; updated: string } | { ok: false; error: string } {
+    // 1. تطبیق دقیق
+    const exactCount = this.countOccurrences(content, edit.search);
+    if (exactCount === 1) {
+      return { ok: true, updated: content.replace(edit.search, edit.replace) };
+    }
+
+    const oldIdent = edit.search.trim();
+    const newIdent = edit.replace.trim();
+    const identRegex = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+    const isIdentifierRename =
+      identRegex.test(oldIdent) &&
+      identRegex.test(newIdent) &&
+      oldIdent !== newIdent;
+
+    if (exactCount > 1 && !this.allowFuzzyFallback) {
+      return {
+        ok: false,
+        error: `عبارت search یکتا نیست (${exactCount} مورد یافت شد).`,
+      };
+    }
+
+    if (!this.allowFuzzyFallback) {
+      return { ok: false, error: "عبارت search یافت نشد (۰ مورد)." };
+    }
+
+    // 2. نرمال‌سازی CRLF -> LF (فقط وقتی search چندخطی/عبارتی باشد، نه rename تک‌شناسه)
+    const normalizedContent = content.replace(/\r\n/g, "\n");
+    const normalizedSearch = edit.search.replace(/\r\n/g, "\n");
+    const normalizedReplace = edit.replace.replace(/\r\n/g, "\n");
+
+    if (!isIdentifierRename) {
+      const normCount = this.countOccurrences(
+        normalizedContent,
+        normalizedSearch,
+      );
+      if (normCount === 1) {
+        const updated = normalizedContent.replace(
+          normalizedSearch,
+          normalizedReplace,
+        );
+        return {
+          ok: true,
+          updated: content.includes("\r\n")
+            ? updated.replace(/\n/g, "\r\n")
+            : updated,
+        };
+      }
+      if (normCount > 1) {
+        return {
+          ok: false,
+          error: `عبارت search پس از نرمال‌سازی یکتا نیست (${normCount} مورد).`,
+        };
+      }
+
+      // 3. تطبیق بلوکی با خطوط trim‌شده (فقط وقتی دقیقاً یک بلاک منطبق باشد)
+      const blockMatch = this.tryBlockMatch(
+        normalizedContent,
+        normalizedSearch,
+        normalizedReplace,
+      );
+      if (blockMatch.status === "unique") {
+        return {
+          ok: true,
+          updated: content.includes("\r\n")
+            ? blockMatch.updated.replace(/\n/g, "\r\n")
+            : blockMatch.updated,
+        };
+      }
+      if (blockMatch.status === "ambiguous") {
+        return {
+          ok: false,
+          error: `بلوک search در تطبیق نرمال‌شده یکتا نیست (${blockMatch.count} مورد).`,
+        };
+      }
+    }
+
+    // 4. Fallback عمومی برای تغییر نام/فیلد تک‌شناسه (مثلاً user_name -> username)
+    if (isIdentifierRename) {
+      const propRegex = new RegExp(
+        `(\\.)\\b${this.escapeRegExp(oldIdent)}\\b`,
+        "g",
+      );
+      if (propRegex.test(normalizedContent)) {
+        const updated = normalizedContent.replace(
+          new RegExp(`(\\.)\\b${this.escapeRegExp(oldIdent)}\\b`, "g"),
+          `$1${newIdent}`,
+        );
+        return {
+          ok: true,
+          updated: content.includes("\r\n")
+            ? updated.replace(/\n/g, "\r\n")
+            : updated,
+        };
+      }
+    }
+
+    if (exactCount > 1) {
+      return {
+        ok: false,
+        error: `عبارت search یکتا نیست (${exactCount} مورد یافت شد).`,
+      };
+    }
+
+    return { ok: false, error: "عبارت search یافت نشد (۰ مورد)." };
+  }
+
+  private tryBlockMatch(
+    content: string,
+    search: string,
+    replace: string,
+  ):
+    | { status: "unique"; updated: string }
+    | { status: "ambiguous"; count: number }
+    | { status: "none" } {
+    const contentLines = content.split("\n");
+    const searchLines = search.split("\n").map((l) => l.trim());
+    const replaceLines = replace.split("\n");
+
+    if (searchLines.length === 0 || searchLines.every((l) => l.length === 0)) {
+      return { status: "none" };
+    }
+
+    const matches: number[] = [];
+    for (let i = 0; i <= contentLines.length - searchLines.length; i++) {
+      let allMatch = true;
+      for (let j = 0; j < searchLines.length; j++) {
+        if (contentLines[i + j].trim() !== searchLines[j]) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (allMatch) {
+        matches.push(i);
+      }
+    }
+
+    if (matches.length === 0) return { status: "none" };
+    if (matches.length > 1) {
+      return { status: "ambiguous", count: matches.length };
+    }
+
+    const startIdx = matches[0];
+    const firstIndent = contentLines[startIdx].match(/^\s*/)?.[0] ?? "";
+    const indentedReplace = replaceLines.map((line, idx) => {
+      if (line.trim().length === 0) return line;
+      return line.startsWith(" ") || line.startsWith("\t")
+        ? line
+        : idx === 0
+          ? `${firstIndent}${line}`
+          : line;
+    });
+
+    const nextLines = [
+      ...contentLines.slice(0, startIdx),
+      ...indentedReplace,
+      ...contentLines.slice(startIdx + searchLines.length),
+    ];
+    return { status: "unique", updated: nextLines.join("\n") };
+  }
+
+  private escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
 
   /**

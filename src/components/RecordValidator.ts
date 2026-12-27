@@ -55,40 +55,37 @@ export class RecordValidator {
     const grouped = this.groupChanges(rawChanges);
 
     for (const group of grouped) {
-      const hasAdded = group.added.length > 0;
-      const hasDeleted = group.deleted.length > 0;
-
-      const type = this.determineType(group);
-      const oldVal = hasDeleted ? group.deleted[0] : null;
-      const newVal = hasAdded ? group.added[0] : null;
       const endpoint = this.extractEndpoint(group.path);
       const schemaName = this.extractSchemaName(group.path);
+      const candidates = this.buildCandidatesForGroup(group);
 
-      const dedupeKey = `${type}|${schemaName}|${oldVal ?? ""}|${newVal ?? ""}|${endpoint ?? ""}|${group.path}`;
-      if (seenKeys.has(dedupeKey)) {
-        continue;
+      for (const candidate of candidates) {
+        const dedupeKey = `${candidate.type}|${schemaName}|${candidate.old ?? ""}|${candidate.new ?? ""}|${endpoint ?? ""}|${group.path}`;
+        if (seenKeys.has(dedupeKey)) {
+          continue;
+        }
+        seenKeys.add(dedupeKey);
+
+        const record: BCRecord = {
+          id: `BC-${idCounter++}`,
+          type: candidate.type,
+          schema: schemaName,
+          old: candidate.old,
+          new: candidate.new,
+          endpoint,
+          source_path: group.path,
+        };
+
+        if (!this.validateFn(record)) {
+          console.error(
+            `[RecordValidator] Invalid record:`,
+            this.validateFn.errors,
+          );
+          continue;
+        }
+
+        records.push(record);
       }
-      seenKeys.add(dedupeKey);
-
-      const record: BCRecord = {
-        id: `BC-${idCounter++}`,
-        type,
-        schema: schemaName,
-        old: oldVal,
-        new: newVal,
-        endpoint,
-        source_path: group.path,
-      };
-
-      if (!this.validateFn(record)) {
-        console.error(
-          `[RecordValidator] Invalid record:`,
-          this.validateFn.errors,
-        );
-        continue;
-      }
-
-      records.push(record);
     }
 
     console.log(
@@ -117,6 +114,53 @@ export class RecordValidator {
       }
     }
     return validRecords;
+  }
+
+  private buildCandidatesForGroup(group: ChangeGroup): Array<{
+    type: BreakingChangeType;
+    old: string | null;
+    new: string | null;
+  }> {
+    const pairCount = Math.min(group.added.length, group.deleted.length);
+    const candidates: Array<{
+      type: BreakingChangeType;
+      old: string | null;
+      new: string | null;
+    }> = [];
+
+    for (let i = 0; i < pairCount; i++) {
+      candidates.push({
+        type: "PROPERTY_RENAMED",
+        old: group.deleted[i],
+        new: group.added[i],
+      });
+    }
+
+    for (let i = pairCount; i < group.deleted.length; i++) {
+      candidates.push({
+        type: "PROPERTY_REMOVED",
+        old: group.deleted[i],
+        new: null,
+      });
+    }
+
+    for (let i = pairCount; i < group.added.length; i++) {
+      candidates.push({
+        type: "PROPERTY_ADDED",
+        old: null,
+        new: group.added[i],
+      });
+    }
+
+    if (candidates.length === 0) {
+      candidates.push({
+        type: "UNKNOWN",
+        old: null,
+        new: null,
+      });
+    }
+
+    return candidates;
   }
 
   private groupChanges(changes: RawChange[]): ChangeGroup[] {
@@ -153,22 +197,6 @@ export class RecordValidator {
     }
 
     return groups;
-  }
-
-  private determineType(group: ChangeGroup): BreakingChangeType {
-    const hasAdded = group.added.length > 0;
-    const hasDeleted = group.deleted.length > 0;
-
-    if (hasAdded && hasDeleted) {
-      return "PROPERTY_RENAMED";
-    }
-    if (hasAdded) {
-      return "PROPERTY_ADDED";
-    }
-    if (hasDeleted) {
-      return "PROPERTY_REMOVED";
-    }
-    return "UNKNOWN";
   }
 
   private extractSchemaName(targetPath: string): string {

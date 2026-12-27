@@ -3,6 +3,7 @@ dist/
 coverage/
 .env
 .venv/
+runs/
 data/repos/
 data/cache/
 *.log

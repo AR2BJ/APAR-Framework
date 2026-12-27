@@ -51,6 +51,33 @@ describe("ChangeClassifier", () => {
     expect(mockLLM.callCount).toBe(1);
   });
 
+  it("should aggregate token usage across retries in classifyWithUsage()", async () => {
+    const llm = new ScriptedLLMProvider([
+      "not json",
+      JSON.stringify([
+        {
+          id: "BC-1",
+          type: "PROPERTY_RENAMED",
+          schema: "User",
+          old: "user_name",
+          new: "username",
+          endpoint: "/users/{id}",
+          source_path: "/components/schemas/User",
+        },
+      ]),
+    ]);
+    const classifier = new ChangeClassifier(llm, { maxRetries: 1 });
+
+    const result = await classifier.classifyWithUsage(sampleRawChanges);
+
+    expect(result.records).toHaveLength(1);
+    expect(result.usage).toEqual({
+      prompt_tokens: 20,
+      completion_tokens: 20,
+      total_tokens: 40,
+    });
+  });
+
   it("should return empty array without calling LLM when rawChanges is empty", async () => {
     const mockLLM = new MockLLMProvider();
     const classifier = new ChangeClassifier(mockLLM);

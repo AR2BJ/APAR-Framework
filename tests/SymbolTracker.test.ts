@@ -41,7 +41,8 @@ describe("SymbolTracker", () => {
         `  const user_name = 'local-var';`, // نباید match شود
         `  const a = user.user_name;`, // باید match شود (UserDTO)
         `  const b = order.user_name;`, // با schemaName='UserDTO' نباید match شود
-        `  return { user_name, a, b };`, // shorthand property
+        `  const { user_name: destructured } = user;`, // BindingElement
+        `  return { user_name, a, b, destructured };`, // shorthand property
         `}`,
       ].join("\n"),
       "utf8",
@@ -73,6 +74,7 @@ describe("SymbolTracker", () => {
     expect(locations.some((loc) => loc.line === 3)).toBe(false);
     // خط ۴ (user.user_name) باید برگردانده شود
     expect(locations.some((loc) => loc.line === 4)).toBe(true);
+    expect(locations.some((loc) => loc.line === 6)).toBe(true);
   });
 
   it("should filter PropertyAccessExpression by schemaName hint", () => {

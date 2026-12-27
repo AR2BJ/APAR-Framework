@@ -64,7 +64,7 @@ export class SymbolTracker {
         if (id.getText() !== symbolName) continue;
 
         // فیلتر سبک برای کاهش مثبت کاذب:
-        // فقط PropertyAccess، PropertyAssignment، ShorthandProperty، PropertySignature یا نوع مرتبط
+        // فقط PropertyAccess، PropertyAssignment، ShorthandProperty، PropertySignature یا BindingElement
         if (!this.isRelevantPropertyNode(id)) continue;
 
         if (schemaHint && !this.matchesSchemaHint(id, schemaHint)) {
@@ -152,37 +152,78 @@ export class SymbolTracker {
     if (Node.isPropertySignature(parent) && parent.getNameNode() === id) {
       return true;
     }
-    if (Node.isBindingElement(parent) && parent.getNameNode() === id) {
-      return true;
+    if (Node.isBindingElement(parent)) {
+      const propNameNode = parent.getPropertyNameNode();
+      return propNameNode ? propNameNode === id : parent.getNameNode() === id;
     }
 
     return false;
   }
 
   private matchesSchemaHint(id: Node, schemaName: string): boolean {
+    const normalizedHint = schemaName.toLowerCase();
     const parent = id.getParent();
+    if (!parent) return true;
+
+    let candidateTypeText = "";
+
     if (
-      parent &&
       Node.isPropertyAccessExpression(parent) &&
       parent.getNameNode() === id
     ) {
-      const exprTypeText = parent.getExpression().getType().getText();
-      // اگر تایپ در دسترس بود و any/unknown نبود، تطابق با نام schema را چک کن
-      if (
-        exprTypeText &&
-        exprTypeText !== "any" &&
-        exprTypeText !== "unknown"
-      ) {
-        if (exprTypeText.toLowerCase().includes(schemaName.toLowerCase())) {
-          return true;
-        }
-        // در برخی کدهای OpenAPI تایپ مستقیماً ساختاریافته (anonymous) است نه اسم‌دار،
-        // بنابراین اگر هیچ سرنخ دیگری نبود رد قطعی نکن
-        if (!exprTypeText.startsWith("{")) {
-          return false;
-        }
+      candidateTypeText = parent.getExpression().getType().getText();
+    } else if (
+      Node.isPropertyAssignment(parent) &&
+      parent.getNameNode() === id
+    ) {
+      const objLiteral = parent.getParent();
+      if (objLiteral && Node.isObjectLiteralExpression(objLiteral)) {
+        candidateTypeText = objLiteral.getType().getText();
+      }
+    } else if (
+      Node.isShorthandPropertyAssignment(parent) &&
+      parent.getNameNode() === id
+    ) {
+      const objLiteral = parent.getParent();
+      if (objLiteral && Node.isObjectLiteralExpression(objLiteral)) {
+        candidateTypeText = objLiteral.getType().getText();
+      }
+    } else if (Node.isBindingElement(parent)) {
+      const propNameNode = parent.getPropertyNameNode();
+      const isTargetNode = propNameNode
+        ? propNameNode === id
+        : parent.getNameNode() === id;
+      if (!isTargetNode) {
+        return false;
+      }
+
+      const bindingPattern = parent.getParent();
+      if (bindingPattern && Node.isObjectBindingPattern(bindingPattern)) {
+        candidateTypeText = bindingPattern.getType().getText();
       }
     }
-    return true;
+
+    if (!candidateTypeText) {
+      return true;
+    }
+
+    if (
+      candidateTypeText === "any" ||
+      candidateTypeText === "unknown" ||
+      candidateTypeText.startsWith("{")
+    ) {
+      return true;
+    }
+
+    const symbolName =
+      parent.getType().getSymbol()?.getName()?.toLowerCase() ?? "";
+    const aliasSymbolName =
+      parent.getType().getAliasSymbol()?.getName()?.toLowerCase() ?? "";
+
+    return (
+      candidateTypeText.toLowerCase().includes(normalizedHint) ||
+      symbolName.includes(normalizedHint) ||
+      aliasSymbolName.includes(normalizedHint)
+    );
   }
 }
