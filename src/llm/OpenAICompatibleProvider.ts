@@ -1,3 +1,5 @@
+import "dotenv/config";
+
 import { LLMMessage, LLMProvider, LLMResponse } from "./LLMProvider";
 
 export interface OpenAICompatibleConfig {
@@ -55,27 +57,27 @@ export class OpenAICompatibleProvider implements LLMProvider {
   constructor(config: OpenAICompatibleConfig = {}) {
     this.apiKey =
       config.apiKey ??
-      process.env.OPENROUTER_API_KEY ??
+      process.env.IRANROUTER_API_KEY ??
       process.env.OPENAI_API_KEY ??
       "";
     this.baseUrl = (
       config.baseUrl ??
       process.env.OPENAI_BASE_URL ??
-      "https://openrouter.ai/api/v1"
+      "https://iranrouter.net/api/v1"
     ).replace(/\/+$/, "");
     this.model =
-      config.model ?? process.env.FREE_LLM_MODEL ?? "openrouter/free";
+      config.model ?? process.env.FREE_LLM_MODEL ?? "iranrouter/free";
     this.maxTokens = config.maxTokens ?? 1024;
     this.temperature = config.temperature ?? 0;
-    this.timeoutMs = config.timeoutMs ?? 30_000;
-    this.referer = config.referer ?? process.env.OPENROUTER_HTTP_REFERER;
-    this.title = config.title ?? process.env.OPENROUTER_APP_TITLE;
+    this.timeoutMs = config.timeoutMs ?? 100_000;
+    this.referer = config.referer ?? process.env.IRANROUTER_HTTP_REFERER;
+    this.title = config.title ?? process.env.IRANROUTER_APP_TITLE;
   }
 
   public async chat(messages: LLMMessage[]): Promise<LLMResponse> {
     if (!this.apiKey) {
       throw new Error(
-        "Missing API key for OpenAICompatibleProvider (set OPENROUTER_API_KEY or OPENAI_API_KEY).",
+        "Missing API key for OpenAICompatibleProvider (set IRANROUTER_API_KEY or OPENAI_API_KEY).",
       );
     }
 

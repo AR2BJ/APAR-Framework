@@ -1,3 +1,5 @@
+import "dotenv/config";
+
 import { OpenAICompatibleProvider } from "../src/llm/OpenAICompatibleProvider";
 
 describe("OpenAICompatibleProvider", () => {
@@ -7,12 +9,12 @@ describe("OpenAICompatibleProvider", () => {
   beforeEach(() => {
     jest.resetModules();
     process.env = { ...originalEnv };
-    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.IRANROUTER_API_KEY;
     delete process.env.OPENAI_API_KEY;
     delete process.env.OPENAI_BASE_URL;
     delete process.env.FREE_LLM_MODEL;
-    delete process.env.OPENROUTER_HTTP_REFERER;
-    delete process.env.OPENROUTER_APP_TITLE;
+    delete process.env.IRANROUTER_HTTP_REFERER;
+    delete process.env.IRANROUTER_APP_TITLE;
   });
 
   afterEach(() => {
@@ -30,7 +32,7 @@ describe("OpenAICompatibleProvider", () => {
     ).rejects.toThrow("Missing API key for OpenAICompatibleProvider");
   });
 
-  it("should normalize baseUrl, send OpenRouter headers, and normalize partial usage", async () => {
+  it("should normalize baseUrl, send IranRouter headers, and normalize partial usage", async () => {
     const fetchMock = jest.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -43,9 +45,9 @@ describe("OpenAICompatibleProvider", () => {
     global.fetch = fetchMock as unknown as typeof fetch;
 
     const provider = new OpenAICompatibleProvider({
-      apiKey: "test-key",
-      baseUrl: "https://openrouter.ai/api/v1///",
-      model: "openrouter/free",
+      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
+      baseUrl: "https://iranrouter.net/api/v1///",
+      model: "google/gemma-4-26b-a4b-it:free",
       referer: "https://example.local",
       title: "APAR-Test",
     });
@@ -64,17 +66,18 @@ describe("OpenAICompatibleProvider", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(url).toBe("https://iranrouter.net/api/v1/chat/completions");
     expect(init.method).toBe("POST");
     expect(init.headers).toMatchObject({
       "Content-Type": "application/json",
-      Authorization: "Bearer test-key",
+      Authorization:
+        "Bearer ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
       "HTTP-Referer": "https://example.local",
       "X-Title": "APAR-Test",
     });
 
     const body = JSON.parse(String(init.body));
-    expect(body.model).toBe("openrouter/free");
+    expect(body.model).toBe("google/gemma-4-26b-a4b-it:free");
     expect(body.temperature).toBe(0);
     expect(body.messages).toHaveLength(2);
   });
@@ -90,7 +93,7 @@ describe("OpenAICompatibleProvider", () => {
     }) as unknown as typeof fetch;
 
     const provider = new OpenAICompatibleProvider({
-      apiKey: "test-key",
+      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
     });
 
     const res = await provider.chat([{ role: "user", content: "ping" }]);
@@ -105,7 +108,9 @@ describe("OpenAICompatibleProvider", () => {
       text: async () => "rate limit exceeded",
     }) as unknown as typeof fetch;
 
-    const provider = new OpenAICompatibleProvider({ apiKey: "test-key" });
+    const provider = new OpenAICompatibleProvider({
+      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
+    });
 
     await expect(
       provider.chat([{ role: "user", content: "ping" }]),
@@ -119,7 +124,9 @@ describe("OpenAICompatibleProvider", () => {
       text: async () => "<html>gateway error</html>",
     }) as unknown as typeof fetch;
 
-    const provider = new OpenAICompatibleProvider({ apiKey: "test-key" });
+    const provider = new OpenAICompatibleProvider({
+      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
+    });
 
     await expect(
       provider.chat([{ role: "user", content: "ping" }]),
@@ -140,7 +147,7 @@ describe("OpenAICompatibleProvider", () => {
     }) as unknown as typeof fetch;
 
     const provider = new OpenAICompatibleProvider({
-      apiKey: "test-key",
+      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
       timeoutMs: 50,
     });
 
@@ -158,7 +165,9 @@ describe("OpenAICompatibleProvider", () => {
       .fn()
       .mockRejectedValue(new Error("ECONNRESET")) as unknown as typeof fetch;
 
-    const provider = new OpenAICompatibleProvider({ apiKey: "test-key" });
+    const provider = new OpenAICompatibleProvider({
+      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
+    });
 
     await expect(
       provider.chat([{ role: "user", content: "ping" }]),

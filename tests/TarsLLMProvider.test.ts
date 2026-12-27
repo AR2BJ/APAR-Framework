@@ -1,3 +1,5 @@
+import "dotenv/config";
+
 import * as dotenv from "dotenv";
 
 import { TarsLLMProvider } from "../src/llm/TarsLLMProvider";
