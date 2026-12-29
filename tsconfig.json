@@ -8,12 +8,12 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "outDir": "./dist",
-    "rootDir": "./src",
+    "rootDir": "core/src",
     "resolveJsonModule": true,
     "declaration": true,
     "sourceMap": true,
     "types": ["node", "jest"]
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "tests"]
+  "include": ["core/src/**/*"],
+  "exclude": ["node_modules", "dist", "core/tests"]
 }

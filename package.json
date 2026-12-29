@@ -9,10 +9,17 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:watch": "jest --watch",
-    "e2e": "ts-node scripts/run-e2e.ts",
-    "e2e:mock": "ts-node scripts/run-e2e.ts --provider mock",
-    "e2e:openai": "ts-node scripts/run-e2e.ts --provider openai",
-    "e2e:tars": "ts-node scripts/run-e2e.ts --provider tars"
+    "e2e": "ts-node --transpile-only core/src/cli/run-e2e.ts",
+    "e2e:mock": "ts-node --transpile-only core/src/cli/run-e2e.ts --provider mock",
+    "e2e:openai": "ts-node --transpile-only core/src/cli/run-e2e.ts --provider openai",
+    "e2e:tars": "ts-node --transpile-only core/src/cli/run-e2e.ts --provider tars",
+    "e2e:dist": "npm run build && node dist/core/src/cli/run-e2e.js",
+    "batch": "ts-node --transpile-only core/src/cli/run-batch.ts",
+    "batch:mock": "ts-node --transpile-only core/src/cli/run-batch.ts --provider mock",
+    "batch:openai": "ts-node --transpile-only core/src/cli/run-batch.ts --provider openai",
+    "batch:tars": "ts-node --transpile-only core/src/cli/run-batch.ts --provider tars",
+    "batch:dist": "npm run build && node dist/core/src/cli/run-batch.js",
+    "verify": "npm run typecheck && npm test"
   },
   "devDependencies": {
     "@types/jest": "29.5.14",
