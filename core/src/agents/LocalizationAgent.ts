@@ -1,14 +1,14 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import type { Agent, AgentContext, AgentOutput } from "../kernel/Agent.js";
+import type { Agent, AgentContext, AgentOutput } from "@/kernel/Agent.js";
 import {
   type CodeLocation,
   SymbolTracker,
-} from "../components/SymbolTracker.js";
+} from "@/components/SymbolTracker.js";
 
-import type { BCRecord } from "../components/RecordValidator.js";
-import type { TscError } from "../components/TypeValidator.js";
+import type { BCRecord } from "@/components/RecordValidator.js";
+import type { TscError } from "@/components/TypeValidator.js";
 
 export interface LocalizationInput {
   workspacePath: string;

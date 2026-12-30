@@ -1,14 +1,14 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import type { ArtifactStore } from "../kernel/Artifacts.js";
-import type { Logger } from "../kernel/Logger.js";
+import type { ArtifactStore } from "@/kernel/Artifacts.js";
+import type { Logger } from "@/kernel/Logger.js";
 import {
   PatchApplier,
   type ApplyResult,
   type SearchReplaceEdit,
-} from "../components/PatchApplier.js";
-import { PatchGuard, type GuardResult } from "../components/PatchGuard.js";
+} from "@/components/PatchApplier.js";
+import { PatchGuard, type GuardResult } from "@/components/PatchGuard.js";
 import type { PatchFeedbackInput } from "./OrchestratorTypes.js";
 import { getErrorMessage } from "./WorkspaceIsolation.js";
 

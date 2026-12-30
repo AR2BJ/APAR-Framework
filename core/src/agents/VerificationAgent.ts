@@ -1,11 +1,11 @@
-import type { Agent, AgentContext, AgentOutput } from "../kernel/Agent.js";
+import type { Agent, AgentContext, AgentOutput } from "@/kernel/Agent.js";
 import {
   ErrorInterpreter,
   type InterpretedFeedback,
-} from "../components/ErrorInterpreter.js";
-import type { BCRecord } from "../components/RecordValidator.js";
-import { TestRunner, type TestRunResult } from "../components/TestRunner.js";
-import { TypeValidator, type TscError } from "../components/TypeValidator.js";
+} from "@/components/ErrorInterpreter.js";
+import type { BCRecord } from "@/components/RecordValidator.js";
+import { TestRunner, type TestRunResult } from "@/components/TestRunner.js";
+import { TypeValidator, type TscError } from "@/components/TypeValidator.js";
 
 export interface VerificationInput {
   iteration: number;

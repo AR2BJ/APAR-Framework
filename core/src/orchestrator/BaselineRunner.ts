@@ -1,6 +1,6 @@
-import type { SharedState } from "../kernel/State.js";
-import { TypeRegenerator } from "../components/TypeRegenerator.js";
-import { TypeValidator, type TscError } from "../components/TypeValidator.js";
+import type { SharedState } from "@/kernel/State.js";
+import { TypeRegenerator } from "@/components/TypeRegenerator.js";
+import { TypeValidator, type TscError } from "@/components/TypeValidator.js";
 import { getErrorMessage } from "./WorkspaceIsolation.js";
 
 export interface BaselineRunInput {

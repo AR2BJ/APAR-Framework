@@ -4,7 +4,6 @@
     "module": "node16",
     "moduleResolution": "node16",
     "strict": true,
-    "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "outDir": "./dist",
@@ -12,6 +11,9 @@
     "resolveJsonModule": true,
     "declaration": true,
     "sourceMap": true,
+    "paths": {
+      "@/*": ["./core/src/*"]
+    },
     "types": ["node", "jest"]
   },
   "include": ["core/src/**/*"],

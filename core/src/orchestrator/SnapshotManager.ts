@@ -1,8 +1,8 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import type { Logger } from "../kernel/Logger.js";
-import type { SearchReplaceEdit } from "../components/PatchApplier.js";
+import type { Logger } from "@/kernel/Logger.js";
+import type { SearchReplaceEdit } from "@/components/PatchApplier.js";
 import { getErrorMessage } from "./WorkspaceIsolation.js";
 
 interface FileSnapshotEntry {

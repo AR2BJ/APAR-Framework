@@ -1,12 +1,12 @@
-import type { Agent, AgentContext, AgentOutput } from "../kernel/Agent.js";
-import type { BCRecord } from "../components/RecordValidator.js";
-import type { CodeLocation } from "../components/SymbolTracker.js";
+import type { Agent, AgentContext, AgentOutput } from "@/kernel/Agent.js";
+import type { BCRecord } from "@/components/RecordValidator.js";
+import type { CodeLocation } from "@/components/SymbolTracker.js";
 import {
   PatchAgent as ComponentPatchAgent,
   type PatchFeedbackInput,
   type PatchResult,
-} from "../components/PatchAgent.js";
-import type { SearchReplaceEdit } from "../components/PatchApplier.js";
+} from "@/components/PatchAgent.js";
+import type { SearchReplaceEdit } from "@/components/PatchApplier.js";
 
 export interface PatchAgentInput {
   iteration: number;

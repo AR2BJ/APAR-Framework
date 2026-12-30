@@ -1,5 +1,5 @@
 import { CodeLocation, CodeSlice } from "./SymbolTracker.js";
-import type { LLMMessage, LLMProvider } from "../llm/LLMProvider.js";
+import type { LLMMessage, LLMProvider } from "@/llm/LLMProvider.js";
 
 import type { BCRecord } from "./RecordValidator.js";
 import type { InterpretedFeedback } from "./ErrorInterpreter.js";

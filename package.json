@@ -1,9 +1,7 @@
 {
   "name": "apar-framework",
-  "version": "0.1.0",
-  "description": "Multi-Agent Framework for Automated Program Repair",
-  "private": true,
-  "license": "MIT",
+  "version": "1.0.0",
+  "description": "Multi-Agent Framework for Automated Program Repair and Adaptive Maintenance in Client Applications",
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
@@ -21,6 +19,18 @@
     "batch:dist": "npm run build && node dist/core/src/cli/run-batch.js",
     "verify": "npm run typecheck && npm test"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AR2BJ/APAR-Framework.git"
+  },
+  "keywords": [],
+  "author": "AR2BJ",
+  "license": "MIT",
+  "private": true,
+  "bugs": {
+    "url": "https://github.com/AR2BJ/APAR-Framework/issues"
+  },
+  "homepage": "https://github.com/AR2BJ/APAR-Framework#readme",
   "devDependencies": {
     "@types/jest": "29.5.14",
     "@types/mocha": "10.0.10",
@@ -32,7 +42,8 @@
     "ts-morph": "23.0.0",
     "ts-node": "10.9.2",
     "tsx": "4.19.2",
-    "typescript": "5.6.3"
+    "typescript": "5.6.3",
+    "vite": "8.4.6"
   },
   "allowScripts": {
     "esbuild@0.23.1": true

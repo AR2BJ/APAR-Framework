@@ -3,15 +3,15 @@ import "dotenv/config";
 import * as fs from "fs";
 import * as path from "path";
 
-import type { LLMProvider } from "../llm/LLMProvider.js";
-import { MockLLMProvider } from "../llm/MockLLMProvider.js";
-import { OpenAICompatibleProvider } from "../llm/OpenAICompatibleProvider.js";
-import { TarsLLMProvider } from "../llm/TarsLLMProvider.js";
+import type { LLMProvider } from "@/llm/LLMProvider.js";
+import { MockLLMProvider } from "@/llm/MockLLMProvider.js";
+import { OpenAICompatibleProvider } from "@/llm/OpenAICompatibleProvider.js";
+import { TarsLLMProvider } from "@/llm/TarsLLMProvider.js";
 import {
   Orchestrator,
   type ModelsByStage,
-} from "../orchestrator/Orchestrator.js";
-import { WorkspaceManager } from "../kernel/WorkspaceManager.js";
+} from "@/orchestrator/Orchestrator.js";
+import { WorkspaceManager } from "@/kernel/WorkspaceManager.js";
 
 type ProviderKind = "mock" | "openai" | "tars";
 type ScenarioOutcome =
@@ -75,7 +75,7 @@ function resolveProjectRoot(startDir: string): string {
     if (parent === current) break;
     current = parent;
   }
-  return path.resolve(startDir, "../../..");
+  return path.resolve(startDir, "@/@/..");
 }
 
 function createProvider(

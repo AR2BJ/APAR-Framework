@@ -2,7 +2,7 @@ import type {
   LLMMessage,
   LLMProvider,
   LLMResponse,
-} from "../llm/LLMProvider.js";
+} from "@/llm/LLMProvider.js";
 
 import type { BCRecord } from "./RecordValidator.js";
 import type { TscError } from "./TypeValidator.js";

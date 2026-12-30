@@ -1,8 +1,8 @@
-import type { Agent, AgentContext, AgentOutput } from "../kernel/Agent.js";
-import { BCRecord, RecordValidator } from "../components/RecordValidator.js";
+import type { Agent, AgentContext, AgentOutput } from "@/kernel/Agent.js";
+import { BCRecord, RecordValidator } from "@/components/RecordValidator.js";
 
-import { ChangeClassifier } from "../components/ChangeClassifier.js";
-import { DiffRunner } from "../components/DiffRunner.js";
+import { ChangeClassifier } from "@/components/ChangeClassifier.js";
+import { DiffRunner } from "@/components/DiffRunner.js";
 
 export interface SpecAnalysisInput {
   oldSpecPath: string;

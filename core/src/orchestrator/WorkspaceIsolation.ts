@@ -3,7 +3,7 @@ import * as os from "os";
 import * as path from "path";
 
 import type { ExecutionIsolationMode } from "./OrchestratorTypes.js";
-import type { Logger } from "../kernel/Logger.js";
+import type { Logger } from "@/kernel/Logger.js";
 import { execFileSync } from "child_process";
 
 export interface IsolationContext {

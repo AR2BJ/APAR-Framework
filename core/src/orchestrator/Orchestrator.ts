@@ -1,15 +1,15 @@
 import * as path from "path";
 
-import type { AgentContext } from "../kernel/Agent.js";
-import { ArtifactStore } from "../kernel/Artifacts.js";
-import { Budget } from "../kernel/Budget.js";
-import { Logger } from "../kernel/Logger.js";
-import { createInitialState, type SharedState } from "../kernel/State.js";
+import type { AgentContext } from "@/kernel/Agent.js";
+import { ArtifactStore } from "@/kernel/Artifacts.js";
+import { Budget } from "@/kernel/Budget.js";
+import { Logger } from "@/kernel/Logger.js";
+import { createInitialState, type SharedState } from "@/kernel/State.js";
 
-import { LocalizationAgent } from "../agents/LocalizationAgent.js";
-import { PatchAgent } from "../agents/PatchAgent.js";
-import { SpecAnalysisAgent } from "../agents/SpecAnalysisAgent.js";
-import { VerificationAgent } from "../agents/VerificationAgent.js";
+import { LocalizationAgent } from "@/agents/LocalizationAgent.js";
+import { PatchAgent } from "@/agents/PatchAgent.js";
+import { SpecAnalysisAgent } from "@/agents/SpecAnalysisAgent.js";
+import { VerificationAgent } from "@/agents/VerificationAgent.js";
 
 import {
   type BCRecord,

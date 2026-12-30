@@ -1,6 +1,6 @@
 import type { ArtifactStore } from "./Artifacts.js";
 import type { Budget } from "./Budget.js";
-import type { LLMProvider } from "../llm/LLMProvider.js";
+import type { LLMProvider } from "@/llm/LLMProvider.js";
 import type { Logger } from "./Logger.js";
 import type { SharedState } from "./State.js";
 
