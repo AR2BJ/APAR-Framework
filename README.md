@@ -198,156 +198,82 @@ These controls reduce operational risk but do not guarantee that every possible 
 
 The repository is organized around the framework core, its tests, and command-line entry points.
 
-<details open>
-<summary><b>📁 apar-framework/</b></summary>
-
-<details open>
-<summary style="padding-left: 20px;">📁 core/</summary>
-
-<details open>
-<summary style="padding-left: 40px;">📁 src/</summary>
-
-<details>
-<summary style="padding-left: 60px;">📁 agents/</summary>
-
-<p style="padding-left: 80px;margin-bottom: 0;">📄 SpecAnalysisAgent.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 LocalizationAgent.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 PatchAgent.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 VerificationAgent.ts</p>
-
-</details>
-
-<details>
-<summary style="padding-left: 60px;">📁 components/</summary>
-
-<p style="padding-left: 80px;margin-bottom: 0;">📄 DiffRunner.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 ChangeClassifier.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 RecordValidator.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 SymbolTracker.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 PatchAgent.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 PatchGuard.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 PatchApplier.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 TypeValidator.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 TestRunner.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 ErrorInterpreter.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 TypeRegenerator.ts</p>
-
-</details>
-
-<details>
-<summary style="padding-left: 60px;">📁 kernel/</summary>
-
-<p style="padding-left: 80px;margin-bottom: 0;">📄 Agent.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 Artifacts.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 Budget.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 Logger.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 State.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 WorkspaceManager.ts</p>
-
-</details>
-
-<details>
-<summary style="padding-left: 60px;">📁 llm/</summary>
-
-<p style="padding-left: 80px;margin-bottom: 0;">📄 LLMProvider.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 MockLLMProvider.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 OpenAICompatibleProvider.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 TarsLLMProvider.ts</p>
-
-</details>
-
-<details>
-<summary style="padding-left: 60px;">📁 orchestrator/</summary>
-
-<p style="padding-left: 80px;margin-bottom: 0;">📄 Orchestrator.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 OrchestratorTypes.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 BaselineRunner.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 PatchExecutionManager.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 SnapshotManager.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 WorkspaceIsolation.ts</p>
-
-</details>
-
-<details>
-<summary style="padding-left: 60px;">📁 schemas/</summary>
-
-<p style="padding-left: 80px;margin-bottom: 0;">📄 bc-record.schema.json</p>
-
-</details>
-
-<details>
-<summary style="padding-left: 60px;">📁 cli/</summary>
-
-<p style="padding-left: 80px;margin-bottom: 0;">📄 run-e2e.ts</p>
-<p style="padding-left: 80px;margin-bottom: 0;">📄 run-batch.ts</p>
-
-</details>
-
-</details>
-
-<details>
-<summary style="padding-left: 40px;">📁 tests/</summary>
-
-<p style="padding-left: 60px;margin-bottom: 0;">📄 ChangeClassifier.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 DiffRunner.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 ErrorInterpreter.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 Orchestrator.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 PatchAgent.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 PatchApplier.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 PatchGuard.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 RecordValidator.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 SymbolTracker.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 TestRunner.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 TypeRegenerator.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 TypeValidator.test.ts</p>
-<p style="padding-left: 60px;margin-bottom: 0;">📄 ...</p>
-
-</details>
-
-</details>
-
-<details>
-<summary style="padding-left: 20px;">📁 data/</summary>
-
-<details>
-<summary style="padding-left: 40px;">📁 repos/</summary>
-
-<p style="padding-left: 60px;margin-bottom: 0;"><i>(Client application repositories used in evaluation; normally ignored)</i></p>
-
-</details>
-
-<details>
-<summary style="padding-left: 40px;">📁 scenarios/</summary>
-
-<p style="padding-left: 60px;margin-bottom: 0;"><i>(API evolution scenarios and evaluation configurations)</i></p>
-
-</details>
-
-</details>
-
-<details>
-<summary style="padding-left: 20px;">📁 runs/</summary>
-
-<p style="padding-left: 40px;margin-bottom: 0;"><i>(Execution artifacts — generated; normally ignored)</i></p>
-
-</details>
-
-<details>
-<summary style="padding-left: 20px;">📁 workspaces/</summary>
-
-<p style="padding-left: 40px;margin-bottom: 0;"><i>(Isolated working directories — generated; normally ignored)</i></p>
-
-</details>
-
-<p style="padding-left: 20px;margin-bottom: 0;">📄 .gitignore</p>
-<p style="padding-left: 20px;margin-bottom: 0;">📄 .npmrc</p>
-<p style="padding-left: 20px;margin-bottom: 0;">📄 jest.config.js</p>
-<p style="padding-left: 20px;margin-bottom: 0;">📄 LICENSE</p>
-<p style="padding-left: 20px;margin-bottom: 0;">📄 package.json</p>
-<p style="padding-left: 20px;margin-bottom: 0;">📄 tsconfig.json</p>
-<p style="padding-left: 20px;margin-bottom: 0;">📄 vite.config.js</p>
-
-</details>
+```text
+apar-framework/
+├── core/
+│   ├── src/
+│   │   ├── agents/
+│   │   │   ├── SpecAnalysisAgent.ts
+│   │   │   ├── LocalizationAgent.ts
+│   │   │   ├── PatchAgent.ts
+│   │   │   └── VerificationAgent.ts
+│   │   ├── components/
+│   │   │   ├── DiffRunner.ts
+│   │   │   ├── ChangeClassifier.ts
+│   │   │   ├── RecordValidator.ts
+│   │   │   ├── SymbolTracker.ts
+│   │   │   ├── PatchAgent.ts
+│   │   │   ├── PatchGuard.ts
+│   │   │   ├── PatchApplier.ts
+│   │   │   ├── TypeValidator.ts
+│   │   │   ├── TestRunner.ts
+│   │   │   ├── ErrorInterpreter.ts
+│   │   │   └── TypeRegenerator.ts
+│   │   ├── kernel/
+│   │   │   ├── Agent.ts
+│   │   │   ├── Artifacts.ts
+│   │   │   ├── Budget.ts
+│   │   │   ├── Logger.ts
+│   │   │   ├── State.ts
+│   │   │   └── WorkspaceManager.ts
+│   │   ├── llm/
+│   │   │   ├── LLMProvider.ts
+│   │   │   ├── MockLLMProvider.ts
+│   │   │   ├── OpenAICompatibleProvider.ts
+│   │   │   └── TarsLLMProvider.ts
+│   │   ├── orchestrator/
+│   │   │   ├── Orchestrator.ts
+│   │   │   ├── OrchestratorTypes.ts
+│   │   │   ├── BaselineRunner.ts
+│   │   │   ├── PatchExecutionManager.ts
+│   │   │   ├── SnapshotManager.ts
+│   │   │   └── WorkspaceIsolation.ts
+│   │   ├── schemas/
+│   │   │   └── bc-record.schema.json
+│   │   └── cli/
+│   │       ├── run-e2e.ts
+│   │       └── run-batch.ts
+│   └── tests/
+│       ├── ChangeClassifier.test.ts
+│       ├── DiffRunner.test.ts
+│       ├── ErrorInterpreter.test.ts
+│       ├── Orchestrator.test.ts
+│       ├── PatchAgent.test.ts
+│       ├── PatchApplier.test.ts
+│       ├── PatchGuard.test.ts
+│       ├── RecordValidator.test.ts
+│       ├── SymbolTracker.test.ts
+│       ├── TestRunner.test.ts
+│       ├── TypeRegenerator.test.ts
+│       ├── TypeValidator.test.ts
+│       └── ...
+├── data/
+│   ├── repos/
+│   │   └── (Client application repositories used in evaluation; normally ignored)
+│   └── scenarios/
+│       └── (API evolution scenarios and evaluation configurations)
+├── runs/
+│   └── (Execution artifacts — generated; normally ignored)
+├── workspaces/
+│   └── (Isolated working directories — generated; normally ignored)
+├── .gitignore
+├── .npmrc
+├── jest.config.js
+├── LICENSE
+├── package.json
+├── tsconfig.json
+└── vite.config.js
+```
 
 The supplied archive does not include the scenario/data directory referenced by the CLI defaults. Consequently, an end-to-end command requires a valid scenario directory or explicit paths to the necessary inputs.
 
@@ -544,21 +470,14 @@ The E2E CLI accepts a scenario directory and can also receive explicit paths.
 
 A scenario directory is expected to contain:
 
-<details open>
-<summary><b>📁 my-scenario/</b></summary>
-
-<details open>
-<summary style="padding-left: 20px;">📁 client-repo/</summary>
-
-<p style="padding-left: 40px;margin-bottom: 0;"><i>(Client application repository)</i></p>
-
-</details>
-
-<p style="padding-left: 20px;margin-bottom: 0;">📄 sample-openapi-old.yaml</p>
-<p style="padding-left: 20px;margin-bottom: 0;">📄 sample-openapi-new.yaml</p>
-<p style="padding-left: 20px;margin-bottom: 0;">📄 manifest.json <i>(optional)</i></p>
-
-</details>
+```text
+my-scenario/
+├── client-repo/
+│   └── (Client application repository)
+├── sample-openapi-old.yaml
+├── sample-openapi-new.yaml
+└── manifest.json (optional)
+```
 
 The optional manifest can define the input paths:
 
