@@ -224,8 +224,7 @@ apar-framework/
 │   │   │   ├── Artifacts.ts
 │   │   │   ├── Budget.ts
 │   │   │   ├── Logger.ts
-│   │   │   ├── State.ts
-│   │   │   └── WorkspaceManager.ts
+│   │   │   └── State.ts
 │   │   ├── llm/
 │   │   │   ├── LLMProvider.ts
 │   │   │   ├── MockLLMProvider.ts
@@ -236,7 +235,8 @@ apar-framework/
 │   │   │   ├── OrchestratorTypes.ts
 │   │   │   ├── BaselineRunner.ts
 │   │   │   ├── PatchExecutionManager.ts
-│   │   │   └── WorkspaceIsolation.ts
+│   │   │   ├── WorkspaceIsolation.ts
+│   │   │   └── WorkspaceManager.ts
 │   │   ├── schemas/
 │   │   │   └── bc-record.schema.json
 │   │   └── cli/
