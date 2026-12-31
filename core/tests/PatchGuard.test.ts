@@ -14,12 +14,32 @@ describe("PatchGuard", () => {
     );
   });
 
+  it("should reject patch with @ts-nocheck", () => {
+    const patch = `+ // @ts-nocheck\n+ const x: number = "hello";`;
+    const result = guard.checkPatch(patch);
+
+    expect(result.isValid).toBe(false);
+    expect(result.violations).toContain(
+      "پچ شامل @ts-nocheck است (غیرفعال‌سازی بررسی تایپ).",
+    );
+  });
+
   it("should reject patch with as any", () => {
     const patch = `+ const user = data as any;`;
     const result = guard.checkPatch(patch);
     expect(result.isValid).toBe(false);
     expect(result.violations).toContain(
       'پچ شامل استفاده از "as any" است (دور زدن تایپ).',
+    );
+  });
+
+  it("should reject patch with as unknown as", () => {
+    const patch = `+ const user = data as unknown as User;`;
+    const result = guard.checkPatch(patch);
+
+    expect(result.isValid).toBe(false);
+    expect(result.violations).toContain(
+      'پچ شامل استفاده از "as unknown as" است (دور زدن زنجیره‌ای تایپ).',
     );
   });
 
@@ -79,6 +99,18 @@ describe("PatchGuard", () => {
     expect(strictGuard.checkPatch(patch).isValid).toBe(true);
   });
 
+  it("should reject patch when net deletion ratio exceeds threshold", () => {
+    const strictGuard = new PatchGuard({
+      minChangesForDeletionCheck: 4,
+      maxDeletionRatio: 0.25,
+    });
+    const patch = ["- a", "- b", "- c", "+ d"].join("\n");
+
+    const result = strictGuard.checkPatch(patch);
+    expect(result.isValid).toBe(false);
+    expect(result.violations.some((v) => v.includes("حذف"))).toBe(true);
+  });
+
   it("should accept a clean small patch (rename)", () => {
     const patch = [
       "diff --git a/src/api.ts b/src/api.ts",
@@ -109,6 +141,21 @@ describe("PatchGuard", () => {
     expect(guard.checkPatch(patchRename).isValid).toBe(false);
   });
 
+  it("should reject patch modifying generated types files", () => {
+    const patch = [
+      "--- a/src/generated-types.d.ts",
+      "+++ b/src/generated-types.d.ts",
+      "- export interface User { user_name: string }",
+      "+ export interface User { username: string }",
+    ].join("\n");
+
+    const result = guard.checkPatch(patch);
+    expect(result.isValid).toBe(false);
+    expect(result.violations.some((v) => v.includes("فایل‌های تولیدشده"))).toBe(
+      true,
+    );
+  });
+
   it("should not flag non-test files even if a test file name appears in comments", () => {
     const patch = [
       "--- a/src/api.ts",
@@ -127,5 +174,76 @@ describe("PatchGuard", () => {
     const result = guard.checkPatch(patch, /\.e2e\.ts$/);
 
     expect(result.isValid).toBe(false);
+  });
+
+  it("should honor custom options passed to constructor", () => {
+    const customGuard = new PatchGuard({
+      blockTsNocheck: false,
+      blockAsUnknownAs: false,
+    });
+
+    expect(
+      customGuard.checkPatch(`+ // @ts-nocheck\n+ const x = 1;`).isValid,
+    ).toBe(true);
+    expect(
+      customGuard.checkPatch(`+ const x = data as unknown as User;`).isValid,
+    ).toBe(true);
+  });
+
+  it("should checkEdits and reject test/generated files", () => {
+    const result = guard.checkEdits([
+      {
+        file: "src/foo.test.ts",
+        search: "old",
+        replace: "new",
+      },
+    ]);
+
+    expect(result.isValid).toBe(false);
+    expect(result.violations.some((v) => v.includes("فایل‌های تست"))).toBe(
+      true,
+    );
+  });
+
+  it("should checkEdits and accept clean edits", () => {
+    const result = guard.checkEdits([
+      {
+        file: "src/api.ts",
+        search: "return user.user_name;",
+        replace: "return user.username;",
+      },
+    ]);
+
+    expect(result.isValid).toBe(true);
+    expect(result.violations).toHaveLength(0);
+  });
+
+  it("should checkEdits and flag forbidden patterns in search/replace text", () => {
+    const result = guard.checkEdits([
+      {
+        file: "src/api.ts",
+        search: "return user.user_name;",
+        replace: "return (user as any).user_name;",
+      },
+    ]);
+
+    expect(result.isValid).toBe(false);
+    expect(result.violations.some((v) => v.includes("as any"))).toBe(true);
+  });
+
+  it("should normalize quoted and prefixed paths when extracting touched files", () => {
+    const patch = [
+      'diff --git "a/src/my.test.ts" "b/src/my.test.ts"',
+      "--- a/src/my.test.ts",
+      "+++ b/src/my.test.ts",
+      "- a",
+      "+ b",
+    ].join("\n");
+
+    const result = guard.checkPatch(patch);
+    expect(result.isValid).toBe(false);
+    expect(result.violations.some((v) => v.includes("فایل‌های تست"))).toBe(
+      true,
+    );
   });
 });

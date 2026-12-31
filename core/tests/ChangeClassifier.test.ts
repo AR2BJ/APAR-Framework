@@ -132,11 +132,13 @@ describe("ChangeClassifier", () => {
     expect(records[0]).toEqual({
       id: "BC-1",
       type: "UNKNOWN",
-      schema: "",
+      breaking: false,
+      schema: "Unknown",
       old: "user_name",
       new: null,
       endpoint: "/users/{id}",
       source_path: "/users/{id}",
+      classifier: "llm",
     });
   });
 
@@ -171,5 +173,84 @@ describe("ChangeClassifier", () => {
       /Invalid LLM response/,
     );
     expect(llm.callCount).toBe(2);
+  });
+
+  it("should normalize PROPERTY_REMOVED by forcing new to null", async () => {
+    const llm = new ScriptedLLMProvider([
+      JSON.stringify([
+        {
+          id: "BC-1",
+          type: "PROPERTY_REMOVED",
+          schema: "User",
+          old: "user_name",
+          new: "should_be_removed",
+          endpoint: "/users/{id}",
+          source_path: "/components/schemas/User",
+        },
+      ]),
+    ]);
+    const classifier = new ChangeClassifier(llm);
+
+    const records = await classifier.classify(sampleRawChanges);
+
+    expect(records).toHaveLength(1);
+    expect(records[0].type).toBe("PROPERTY_REMOVED");
+    expect(records[0].old).toBe("user_name");
+    expect(records[0].new).toBeNull();
+  });
+
+  it("should normalize PROPERTY_ADDED by forcing old to null", async () => {
+    const llm = new ScriptedLLMProvider([
+      JSON.stringify([
+        {
+          id: "BC-1",
+          type: "PROPERTY_ADDED",
+          schema: "User",
+          old: "should_be_removed",
+          new: "username",
+          endpoint: "/users/{id}",
+          source_path: "/components/schemas/User",
+        },
+      ]),
+    ]);
+    const classifier = new ChangeClassifier(llm);
+
+    const records = await classifier.classify(sampleRawChanges);
+
+    expect(records).toHaveLength(1);
+    expect(records[0].type).toBe("PROPERTY_ADDED");
+    expect(records[0].old).toBeNull();
+    expect(records[0].new).toBe("username");
+  });
+
+  it("should set default breaking flag based on change type", async () => {
+    const llm = new ScriptedLLMProvider([
+      JSON.stringify([
+        {
+          id: "BC-1",
+          type: "PROPERTY_RENAMED",
+          schema: "User",
+          old: "user_name",
+          new: "username",
+          endpoint: "/users/{id}",
+          source_path: "/components/schemas/User",
+        },
+        {
+          id: "BC-2",
+          type: "PROPERTY_ADDED",
+          schema: "User",
+          new: "email",
+          endpoint: "/users/{id}",
+          source_path: "/components/schemas/User",
+        },
+      ]),
+    ]);
+    const classifier = new ChangeClassifier(llm);
+
+    const records = await classifier.classify(sampleRawChanges);
+
+    expect(records).toHaveLength(2);
+    expect(records[0].breaking).toBe(true);
+    expect(records[1].breaking).toBe(false);
   });
 });

@@ -11,7 +11,8 @@ describe("MockLLMProvider", () => {
       },
       {
         role: "user",
-        content: "Raw changes:\n1. [deleted] /components/schemas/User",
+        content:
+          'Raw changes:\n1. [deleted] /components/schemas/User\n{"old": "user_name", "new": "username"}',
       },
     ];
 
@@ -35,13 +36,17 @@ describe("MockLLMProvider", () => {
       {
         role: "user",
         content:
-          "TypeScript Errors:\nsrc/api.ts:5 TS2551 Property user_name does not exist",
+          "Group these errors by their root cause\nTypeScript Errors:\nsrc/api.ts:5 TS2551 Property 'user_name' does not exist on type UserDTO. Did you mean 'username'?",
       },
     ]);
 
     const parsed = JSON.parse(res.content);
     expect(parsed.groups).toHaveLength(1);
     expect(parsed.groups[0].bc_id).toBe("BC-1");
+    expect(parsed.groups[0].error_codes).toContain("TS2551");
+    expect(parsed.groups[0].files).toContain("src/api.ts");
+    expect(parsed.summary).toContain("user_name");
+    expect(parsed.summary).toContain("username");
     expect(res.usage?.total_tokens).toBe(420);
   });
 
@@ -73,5 +78,77 @@ describe("MockLLMProvider", () => {
     expect(JSON.parse(r1.content).patch).toBe(customPatch);
     expect(JSON.parse(r2.content).patch).toBe("");
     expect(provider.callCount).toBe(2);
+  });
+
+  it("should build a generic patch when prompt contains file and rename info", async () => {
+    const provider = new MockLLMProvider();
+    const res = await provider.chat([
+      {
+        role: "user",
+        content:
+          'Generate a patch for BC-1. File src/api.ts. {"old": "user_name", "new": "username"}',
+      },
+    ]);
+
+    const parsed = JSON.parse(res.content);
+    expect(parsed.patch).toContain("--- a/src/api.ts");
+    expect(parsed.patch).toContain("+++ b/src/api.ts");
+    expect(parsed.patch).toContain("-  user_name");
+    expect(parsed.patch).toContain("+  username");
+  });
+
+  it("should fall back to defaultPatch when no file or rename is found", async () => {
+    const provider = new MockLLMProvider();
+    const res = await provider.chat([
+      { role: "user", content: "Generate a patch, no context here" },
+    ]);
+
+    const parsed = JSON.parse(res.content);
+    expect(parsed.patch).toContain("--- a/src/api.ts");
+    expect(parsed.patch).toContain("-  return user.user_name;");
+    expect(parsed.patch).toContain("+  return user.username;");
+  });
+
+  it("should return structured fallback for unknown requests", async () => {
+    const provider = new MockLLMProvider();
+    const res = await provider.chat([
+      { role: "user", content: "hello, do something unrelated" },
+    ]);
+
+    const parsed = JSON.parse(res.content);
+    expect(parsed).toEqual({
+      patch: "",
+      explanation: "Unknown mock request",
+    });
+    expect(res.usage?.total_tokens).toBe(60);
+  });
+
+  it("should ignore generated-types, test and spec files when extracting files", async () => {
+    const provider = new MockLLMProvider();
+    const res = await provider.chat([
+      {
+        role: "user",
+        content:
+          'Generate a patch. Files: src/generated-types.ts, src/api.test.ts, src/api.spec.ts, src/api.ts. {"old": "user_name", "new": "username"}',
+      },
+    ]);
+
+    const parsed = JSON.parse(res.content);
+    expect(parsed.patch).toContain("--- a/src/api.ts");
+    expect(parsed.patch).not.toContain("generated-types");
+    expect(parsed.patch).not.toContain("api.test");
+    expect(parsed.patch).not.toContain("api.spec");
+  });
+
+  it("should use provided model option and report latency", async () => {
+    const provider = new MockLLMProvider();
+    const res = await provider.chat(
+      [{ role: "user", content: "Generate a patch" }],
+      { model: "custom-model" },
+    );
+
+    expect(res.model).toBe("custom-model");
+    expect(typeof res.latencyMs).toBe("number");
+    expect(res.latencyMs).toBeGreaterThanOrEqual(0);
   });
 });

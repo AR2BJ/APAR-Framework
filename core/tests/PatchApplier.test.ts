@@ -215,4 +215,150 @@ describe("PatchApplier", () => {
       );
     expect(leftoverPatches).toHaveLength(0);
   });
+
+  it("should apply identifier rename fallback when search is a single identifier", () => {
+    const applier = new PatchApplier(tempRepo);
+    const result = applier.applyEdits([
+      {
+        file: "src/api.ts",
+        search: "user_name",
+        replace: "username",
+      },
+    ]);
+
+    expect(result.applied).toBe(true);
+    const updated = fs.readFileSync(path.join(tempRepo, "src/api.ts"), "utf8");
+    expect(updated).toContain("user.username");
+    expect(updated).not.toContain("user.user_name");
+  });
+
+  it("should reject ambiguous identifier rename when strictRenameScope is true", () => {
+    const filePath = path.join(tempRepo, "src/multi.ts");
+    fs.writeFileSync(
+      filePath,
+      "const a = obj.user_name;\nconst b = obj.user_name;\n",
+      "utf8",
+    );
+
+    const applier = new PatchApplier(tempRepo, { strictRenameScope: true });
+    const result = applier.applyEdits([
+      { file: "src/multi.ts", search: "user_name", replace: "username" },
+    ]);
+
+    expect(result.applied).toBe(false);
+    expect(result.errors.some((e) => e.includes("یکتا نیست"))).toBe(true);
+  });
+
+  it("should allow identifier rename when strictRenameScope is false", () => {
+    const filePath = path.join(tempRepo, "src/multi.ts");
+    fs.writeFileSync(
+      filePath,
+      "const a = obj.user_name;\nconst b = obj.user_name;\n",
+      "utf8",
+    );
+
+    const applier = new PatchApplier(tempRepo, { strictRenameScope: false });
+    const result = applier.applyEdits([
+      { file: "src/multi.ts", search: "user_name", replace: "username" },
+    ]);
+
+    expect(result.applied).toBe(true);
+    const updated = fs.readFileSync(filePath, "utf8");
+    expect(updated).toContain("obj.username");
+    expect(updated).not.toContain("obj.user_name");
+  });
+
+  it("should use block match fallback for multi-line trimmed matching", () => {
+    const filePath = path.join(tempRepo, "src/block.ts");
+    fs.writeFileSync(
+      filePath,
+      "function f() {\n    const x = 1;\n    return x;\n}\n",
+      "utf8",
+    );
+
+    const applier = new PatchApplier(tempRepo);
+    const result = applier.applyEdits([
+      {
+        file: "src/block.ts",
+        search: "const x = 1;\nreturn x;",
+        replace: "const x = 2;\nreturn x;",
+      },
+    ]);
+
+    expect(result.applied).toBe(true);
+    const updated = fs.readFileSync(filePath, "utf8");
+    expect(updated).toContain("const x = 2;");
+  });
+
+  it("should reject missing target file", () => {
+    const applier = new PatchApplier(tempRepo);
+    const result = applier.applyEdits([
+      { file: "src/does-not-exist.ts", search: "a", replace: "b" },
+    ]);
+
+    expect(result.applied).toBe(false);
+    expect(result.errors.some((e) => e.includes("وجود ندارد"))).toBe(true);
+  });
+
+  it("should reject empty search field", () => {
+    const applier = new PatchApplier(tempRepo);
+    const result = applier.applyEdits([
+      { file: "src/api.ts", search: "", replace: "x" },
+    ]);
+
+    expect(result.applied).toBe(false);
+    expect(result.errors.some((e) => e.includes("خالی است"))).toBe(true);
+  });
+
+  it("should normalize CRLF line endings when applying multi-line search", () => {
+    const filePath = path.join(tempRepo, "src/crlf.ts");
+    fs.writeFileSync(filePath, "const a = 1;\r\nconst b = 2;\r\n", "utf8");
+
+    const applier = new PatchApplier(tempRepo);
+    const result = applier.applyEdits([
+      {
+        file: "src/crlf.ts",
+        search: "const a = 1;\nconst b = 2;",
+        replace: "const a = 10;\nconst b = 20;",
+      },
+    ]);
+
+    expect(result.applied).toBe(true);
+    const updated = fs.readFileSync(filePath, "utf8");
+    expect(updated).toContain("const a = 10;");
+    expect(updated).toContain("const b = 20;");
+    expect(updated).toContain("\r\n");
+  });
+
+  it("should not modify file if staged content equals original", () => {
+    const applier = new PatchApplier(tempRepo);
+    const result = applier.applyEdits([
+      {
+        file: "src/api.ts",
+        search: "return user.user_name;",
+        replace: "return user.user_name;",
+      },
+    ]);
+
+    expect(result.applied).toBe(true);
+    expect(result.touchedFiles).toEqual([]);
+  });
+
+  it("should respect custom forbiddenPatterns option", () => {
+    fs.writeFileSync(
+      path.join(tempRepo, "src/custom.lock"),
+      "locked\n",
+      "utf8",
+    );
+
+    const applier = new PatchApplier(tempRepo, {
+      forbiddenPatterns: [/\.lock$/],
+    });
+    const result = applier.applyEdits([
+      { file: "src/custom.lock", search: "locked", replace: "unlocked" },
+    ]);
+
+    expect(result.applied).toBe(false);
+    expect(result.errors[0]).toContain("مجاز نیست");
+  });
 });

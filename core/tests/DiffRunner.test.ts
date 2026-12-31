@@ -3,13 +3,15 @@ import * as os from "os";
 import * as path from "path";
 
 import { DiffRunner } from "../src/components/DiffRunner";
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 
 jest.mock("child_process", () => ({
-  execSync: jest.fn(),
+  execFileSync: jest.fn(),
 }));
 
-const mockedExecSync = execSync as jest.MockedFunction<typeof execSync>;
+const mockedExecFileSync = execFileSync as jest.MockedFunction<
+  typeof execFileSync
+>;
 
 describe("DiffRunner", () => {
   const testDir = path.resolve(__dirname, "../data/scenarios/test");
@@ -50,7 +52,7 @@ describe("DiffRunner", () => {
         },
       },
     };
-    mockedExecSync.mockReturnValue(
+    mockedExecFileSync.mockReturnValue(
       Buffer.from(JSON.stringify(mockJson), "utf8"),
     );
 
@@ -78,7 +80,7 @@ describe("DiffRunner", () => {
   });
 
   it("should return empty result when oasdiff output is empty", () => {
-    mockedExecSync.mockReturnValue(Buffer.from("   \n  ", "utf8"));
+    mockedExecFileSync.mockReturnValue(Buffer.from("   \n  ", "utf8"));
 
     const diffRunner = new DiffRunner(tempOld, tempNew);
     const result = diffRunner.run();
@@ -97,7 +99,7 @@ describe("DiffRunner", () => {
         },
       },
     };
-    mockedExecSync.mockReturnValue(
+    mockedExecFileSync.mockReturnValue(
       Buffer.from(JSON.stringify(mockJson), "utf8"),
     );
 
@@ -126,8 +128,42 @@ describe("DiffRunner", () => {
     ]);
   });
 
+  it("should detect modified ({ from, to }) changes", () => {
+    const mockJson = {
+      components: {
+        schemas: {
+          User: {
+            properties: {
+              age: {
+                from: "string",
+                to: "number",
+              },
+            },
+          },
+        },
+      },
+    };
+    mockedExecFileSync.mockReturnValue(
+      Buffer.from(JSON.stringify(mockJson), "utf8"),
+    );
+
+    const diffRunner = new DiffRunner(tempOld, tempNew);
+    const result = diffRunner.run();
+
+    expect(result.changes).toEqual([
+      {
+        type: "modified",
+        path: "/components/schemas/User/properties/age",
+        oldValue: "string",
+        newValue: "number",
+        description:
+          "changed from 'string' to 'number' at /components/schemas/User/properties/age",
+      },
+    ]);
+  });
+
   it("should throw a clear error when oasdiff returns invalid JSON", () => {
-    mockedExecSync.mockReturnValue(Buffer.from("not-json-output", "utf8"));
+    mockedExecFileSync.mockReturnValue(Buffer.from("not-json-output", "utf8"));
 
     const diffRunner = new DiffRunner(tempOld, tempNew);
 
@@ -140,7 +176,7 @@ describe("DiffRunner", () => {
     const err = Object.assign(new Error("command failed"), {
       stderr: Buffer.from("binary not found", "utf8"),
     });
-    mockedExecSync.mockImplementation(() => {
+    mockedExecFileSync.mockImplementation(() => {
       throw err;
     });
 
@@ -149,11 +185,11 @@ describe("DiffRunner", () => {
     expect(() => diffRunner.run()).toThrow(/oasdiff failed: binary not found/);
   });
 
-  it("should still parse stdout if execSync throws with non-empty stdout", () => {
+  it("should still parse stdout if execFileSync throws with non-empty stdout", () => {
     const err = Object.assign(new Error("exit code 1"), {
       stdout: Buffer.from(JSON.stringify({ added: ["x"] }), "utf8"),
     });
-    mockedExecSync.mockImplementation(() => {
+    mockedExecFileSync.mockImplementation(() => {
       throw err;
     });
 
@@ -162,5 +198,26 @@ describe("DiffRunner", () => {
 
     expect(result.changes).toHaveLength(1);
     expect(result.changes[0].newValue).toBe("x");
+  });
+
+  it("should pass timeout, maxBuffer and bin options to execFileSync", () => {
+    mockedExecFileSync.mockReturnValue(Buffer.from("", "utf8"));
+
+    const diffRunner = new DiffRunner(tempOld, tempNew, {
+      timeoutMs: 1234,
+      maxBufferBytes: 5678,
+      oasdiffBin: "/usr/local/bin/oasdiff",
+    });
+    diffRunner.run();
+
+    expect(mockedExecFileSync).toHaveBeenCalledWith(
+      "/usr/local/bin/oasdiff",
+      expect.arrayContaining(["diff", "--format=json"]),
+      expect.objectContaining({
+        timeout: 1234,
+        maxBuffer: 5678,
+        stdio: "pipe",
+      }),
+    );
   });
 });

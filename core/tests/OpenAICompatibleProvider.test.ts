@@ -45,7 +45,7 @@ describe("OpenAICompatibleProvider", () => {
     global.fetch = fetchMock as unknown as typeof fetch;
 
     const provider = new OpenAICompatibleProvider({
-      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
+      apiKey: "test-api-key",
       baseUrl: "https://iranrouter.net/api/v1///",
       model: "google/gemma-4-26b-a4b-it:free",
       referer: "https://example.local",
@@ -70,8 +70,7 @@ describe("OpenAICompatibleProvider", () => {
     expect(init.method).toBe("POST");
     expect(init.headers).toMatchObject({
       "Content-Type": "application/json",
-      Authorization:
-        "Bearer ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
+      Authorization: "Bearer test-api-key",
       "HTTP-Referer": "https://example.local",
       "X-Title": "APAR-Test",
     });
@@ -93,7 +92,7 @@ describe("OpenAICompatibleProvider", () => {
     }) as unknown as typeof fetch;
 
     const provider = new OpenAICompatibleProvider({
-      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
+      apiKey: "test-api-key",
     });
 
     const res = await provider.chat([{ role: "user", content: "ping" }]);
@@ -109,7 +108,7 @@ describe("OpenAICompatibleProvider", () => {
     }) as unknown as typeof fetch;
 
     const provider = new OpenAICompatibleProvider({
-      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
+      apiKey: "test-api-key",
     });
 
     await expect(
@@ -125,7 +124,7 @@ describe("OpenAICompatibleProvider", () => {
     }) as unknown as typeof fetch;
 
     const provider = new OpenAICompatibleProvider({
-      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
+      apiKey: "test-api-key",
     });
 
     await expect(
@@ -147,7 +146,7 @@ describe("OpenAICompatibleProvider", () => {
     }) as unknown as typeof fetch;
 
     const provider = new OpenAICompatibleProvider({
-      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
+      apiKey: "test-api-key",
       timeoutMs: 50,
     });
 
@@ -166,11 +165,134 @@ describe("OpenAICompatibleProvider", () => {
       .mockRejectedValue(new Error("ECONNRESET")) as unknown as typeof fetch;
 
     const provider = new OpenAICompatibleProvider({
-      apiKey: "ir-aUmSaPADmX7zYUAtywJhZLTKSqRQjgQ4ROssWI9WmnPgPURy",
+      apiKey: "test-api-key",
     });
 
     await expect(
       provider.chat([{ role: "user", content: "ping" }]),
     ).rejects.toThrow("ECONNRESET");
+  });
+
+  it("should read config from environment variables and default baseUrl", async () => {
+    process.env.OPENAI_API_KEY = "env-key";
+    process.env.OPENAI_BASE_URL = "https://example.com/v1/";
+    process.env.FREE_LLM_MODEL = "env-model";
+    process.env.IRANROUTER_HTTP_REFERER = "https://env-referer.local";
+    process.env.IRANROUTER_APP_TITLE = "EnvTitle";
+
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({ choices: [{ message: { content: "ok" } }] }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const provider = new OpenAICompatibleProvider();
+    await provider.chat([{ role: "user", content: "ping" }]);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://example.com/v1/chat/completions");
+    expect(init.headers).toMatchObject({
+      Authorization: "Bearer env-key",
+      "HTTP-Referer": "https://env-referer.local",
+      "X-Title": "EnvTitle",
+    });
+    const body = JSON.parse(String(init.body));
+    expect(body.model).toBe("env-model");
+  });
+
+  it("should prefer IRANROUTER_API_KEY over OPENAI_API_KEY", async () => {
+    process.env.IRANROUTER_API_KEY = "iran-key";
+    process.env.OPENAI_API_KEY = "openai-key";
+
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({ choices: [{ message: { content: "ok" } }] }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const provider = new OpenAICompatibleProvider();
+    await provider.chat([{ role: "user", content: "ping" }]);
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.headers).toMatchObject({
+      Authorization: "Bearer iran-key",
+    });
+  });
+
+  it("should allow per-request model, maxTokens and temperature overrides", async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({ choices: [{ message: { content: "ok" } }] }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const provider = new OpenAICompatibleProvider({
+      apiKey: "test-api-key",
+      model: "default-model",
+      maxTokens: 256,
+      temperature: 0,
+    });
+
+    await provider.chat([{ role: "user", content: "ping" }], {
+      model: "override-model",
+      maxTokens: 512,
+      temperature: 0.7,
+    });
+
+    const body = JSON.parse(
+      String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body),
+    );
+    expect(body.model).toBe("override-model");
+    expect(body.max_tokens).toBe(512);
+    expect(body.temperature).toBe(0.7);
+  });
+
+  it("should use parsed response model when present", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          model: "server-model",
+          choices: [{ message: { content: "ok" } }],
+        }),
+    }) as unknown as typeof fetch;
+
+    const provider = new OpenAICompatibleProvider({
+      apiKey: "test-api-key",
+      model: "requested-model",
+    });
+
+    const res = await provider.chat([{ role: "user", content: "ping" }]);
+    expect(res.model).toBe("server-model");
+  });
+
+  it("should compute total_tokens from prompt + completion when omitted", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          choices: [{ message: { content: "ok" } }],
+          usage: { prompt_tokens: 7, completion_tokens: 5 },
+        }),
+    }) as unknown as typeof fetch;
+
+    const provider = new OpenAICompatibleProvider({
+      apiKey: "test-api-key",
+    });
+
+    const res = await provider.chat([{ role: "user", content: "ping" }]);
+    expect(res.usage).toEqual({
+      prompt_tokens: 7,
+      completion_tokens: 5,
+      total_tokens: 12,
+    });
   });
 });

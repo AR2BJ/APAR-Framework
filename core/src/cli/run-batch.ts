@@ -11,7 +11,7 @@ import {
   Orchestrator,
   type ModelsByStage,
 } from "@/orchestrator/Orchestrator.js";
-import { WorkspaceManager } from "@/kernel/WorkspaceManager.js";
+import { WorkspaceManager } from "@/orchestrator/WorkspaceManager.js";
 
 type ProviderKind = "mock" | "openai" | "tars";
 type ScenarioOutcome =

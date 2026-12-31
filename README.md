@@ -236,7 +236,6 @@ apar-framework/
 │   │   │   ├── OrchestratorTypes.ts
 │   │   │   ├── BaselineRunner.ts
 │   │   │   ├── PatchExecutionManager.ts
-│   │   │   ├── SnapshotManager.ts
 │   │   │   └── WorkspaceIsolation.ts
 │   │   ├── schemas/
 │   │   │   └── bc-record.schema.json

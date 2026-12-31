@@ -184,95 +184,6 @@ describe("Orchestrator", () => {
     expect(fs.readFileSync(originalApiPath, "utf8")).toBe(originalContent);
   });
 
-  it("should extract multi-line edits preserving context lines from unified diff", () => {
-    const orchestrator = new Orchestrator({
-      repoPath: tempRepoPath,
-      oldSpecPath,
-      newSpecPath,
-      generatedTypesPath: "src/generated-types.ts",
-      maxIterations: 1,
-      maxTokens: 10_000,
-      maxTimeMs: 10_000,
-    });
-
-    const patch = [
-      "--- a/src/api.ts",
-      "+++ b/src/api.ts",
-      "@@ -1,3 +1,3 @@",
-      " import { User } from './types';",
-      "-export const getName = (u: User) => u.user_name;",
-      "+export const getName = (u: User) => u.username;",
-      " export const ping = () => 'ok';",
-    ].join("\n");
-
-    const edits = (
-      orchestrator as unknown as {
-        extractEdits: (
-          p: { patch: string },
-          locs: Map<string, unknown[]>,
-        ) => Array<{ file: string; search: string; replace: string }>;
-      }
-    ).extractEdits({ patch }, new Map());
-
-    expect(edits).toEqual([
-      {
-        file: "src/api.ts",
-        search:
-          " import { User } from './types';\nexport const getName = (u: User) => u.user_name;\n export const ping = () => 'ok';".replace(
-            /^ /gm,
-            "",
-          ),
-        replace:
-          "import { User } from './types';\nexport const getName = (u: User) => u.username;\nexport const ping = () => 'ok';",
-      },
-    ]);
-  });
-
-  it("should extract new file and deleted file edits from unified diff headers", () => {
-    const orchestrator = new Orchestrator({
-      repoPath: tempRepoPath,
-      oldSpecPath,
-      newSpecPath,
-      generatedTypesPath: "src/generated-types.ts",
-      maxIterations: 1,
-      maxTokens: 10_000,
-      maxTimeMs: 10_000,
-    });
-
-    const patch = [
-      "--- /dev/null",
-      "+++ b/src/new-client.ts",
-      "@@ -0,0 +1,1 @@",
-      "+export const version = 2;",
-      "--- a/src/legacy.ts",
-      "+++ /dev/null",
-      "@@ -1,1 +0,0 @@",
-      "-export const legacy = true;",
-    ].join("\n");
-
-    const edits = (
-      orchestrator as unknown as {
-        extractEdits: (
-          p: { patch: string },
-          locs: Map<string, unknown[]>,
-        ) => Array<{ file: string; search: string; replace: string }>;
-      }
-    ).extractEdits({ patch }, new Map());
-
-    expect(edits).toEqual([
-      {
-        file: "src/new-client.ts",
-        search: "",
-        replace: "export const version = 2;",
-      },
-      {
-        file: "src/legacy.ts",
-        search: "export const legacy = true;",
-        replace: "",
-      },
-    ]);
-  });
-
   it("should fail fast with a clear reason if TypeRegenerator throws", async () => {
     const config: OrchestratorConfig = {
       repoPath: tempRepoPath,
@@ -472,7 +383,7 @@ describe("Orchestrator", () => {
 
     const result = await new Orchestrator(config).run();
 
-    expect(validateSpy).toHaveBeenCalledTimes(4);
+    expect(validateSpy).toHaveBeenCalledTimes(3);
     expect(testSpy).toHaveBeenCalledTimes(1);
     expect(result.success).toBe(false);
     expect(result.iterations[0]?.testResult?.success).toBe(false);

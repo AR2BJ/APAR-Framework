@@ -43,6 +43,7 @@ describe("ErrorInterpreter", () => {
     {
       id: "BC-1",
       type: "PROPERTY_RENAMED",
+      breaking: true,
       old: "user_name",
       new: "username",
       schema: "User",
@@ -73,6 +74,7 @@ describe("ErrorInterpreter", () => {
     expect(feedback).toEqual({
       summary: "No errors to interpret.",
       groups: [],
+      model: undefined,
     });
     expect(mockLLM.callCount).toBe(0);
   });
@@ -175,5 +177,63 @@ describe("ErrorInterpreter", () => {
       interpreter.interpret(sampleErrors, sampleBcRecords),
     ).rejects.toThrow(/Invalid LLM response/);
     expect(llm.callCount).toBe(2);
+  });
+
+  it("should aggregate token usage across retries", async () => {
+    const llm = new ScriptedLLMProvider([
+      "not valid json",
+      JSON.stringify({ summary: "ok", groups: [] }),
+    ]);
+    const interpreter = new ErrorInterpreter(llm, { maxRetries: 1 });
+
+    const feedback = await interpreter.interpret(sampleErrors, sampleBcRecords);
+
+    expect(feedback.usage).toEqual({
+      prompt_tokens: 24,
+      completion_tokens: 36,
+      total_tokens: 60,
+    });
+  });
+
+  it("should normalize file paths (strip leading ./ and backslashes)", async () => {
+    const llm = new ScriptedLLMProvider([
+      JSON.stringify({
+        summary: "Path normalization",
+        groups: [
+          {
+            bc_id: "BC-1",
+            error_codes: ["TS2551"],
+            files: ["./src\\api.ts", "/src/api.ts", "src/api.ts"],
+            suggested_fix: "fix",
+          },
+        ],
+      }),
+    ]);
+    const interpreter = new ErrorInterpreter(llm);
+
+    const feedback = await interpreter.interpret(sampleErrors, sampleBcRecords);
+
+    expect(feedback.groups[0].files).toEqual(["src/api.ts"]);
+  });
+
+  it("should default files and error_codes to empty arrays when missing", async () => {
+    const llm = new ScriptedLLMProvider([
+      JSON.stringify({
+        summary: "Minimal group",
+        groups: [{ bc_id: "BC-1" }],
+      }),
+    ]);
+    const interpreter = new ErrorInterpreter(llm);
+
+    const feedback = await interpreter.interpret(sampleErrors, sampleBcRecords);
+
+    expect(feedback.groups).toEqual([
+      {
+        bc_id: "BC-1",
+        error_codes: [],
+        files: [],
+        suggested_fix: "",
+      },
+    ]);
   });
 });

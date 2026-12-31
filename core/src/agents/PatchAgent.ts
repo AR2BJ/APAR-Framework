@@ -5,7 +5,7 @@ import {
   PatchAgent as ComponentPatchAgent,
   type PatchFeedbackInput,
   type PatchResult,
-} from "@/components/PatchAgent.js";
+} from "@/components/PatchAgentComponent.js";
 import type { SearchReplaceEdit } from "@/components/PatchApplier.js";
 
 export interface PatchAgentInput {

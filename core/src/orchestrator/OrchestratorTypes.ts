@@ -8,7 +8,7 @@ import type { CodeLocation } from "@/components/SymbolTracker.js";
 import type { GuardResult } from "@/components/PatchGuard.js";
 import type { InterpretedFeedback } from "@/components/ErrorInterpreter.js";
 import type { LLMProvider } from "@/llm/LLMProvider.js";
-import type { PatchFeedbackInput } from "@/components/PatchAgent.js";
+import type { PatchFeedbackInput } from "@/components/PatchAgentComponent.js";
 import type { TestRunResult } from "@/components/TestRunner.js";
 import type { TscError } from "@/components/TypeValidator.js";
 
